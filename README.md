@@ -67,4 +67,6 @@ npm run build
 - [docs/licenses.md](docs/licenses.md)
 - [docs/decisions.md](docs/decisions.md)
 - [docs/traceability.md](docs/traceability.md)
+- [docs/database.md](docs/database.md)
+- [docs/api.md](docs/api.md)
 - [docs/spikes/README.md](docs/spikes/README.md)

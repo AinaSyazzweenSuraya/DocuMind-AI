@@ -49,7 +49,7 @@ def test_finished_jobs_do_not_block_new_job(test_db):
         other = jobs_repo.create(s, document_id=d2.id, start_stage="preprocessing")  # other document
         s.commit()
         assert j3.status == "queued" and other.status == "queued"
-@pytest.mark.parametrize("over", [{"status": "bogus"}, {"start_stage": "ocr"}, {"job_type": "x"}, {"attempt": -1}])
+@pytest.mark.parametrize("over", [{"status": "bogus"}, {"start_stage": "decide"}, {"job_type": "x"}, {"attempt": -1}])
 def test_job_check_constraints(test_db, over):
     with test_db.session_factory() as s:
         d = _doc(s)

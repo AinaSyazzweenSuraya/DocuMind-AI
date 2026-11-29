@@ -141,4 +141,47 @@ The 6 GB disk figure is a sum of the component figures below (venvs plus models,
 
 ## Transition_Table
 
-Placeholder. The status Transition_Table is added by task 11.5.
+Document status changes only through `StatusTransitionService` (`backend/app/services/status_service.py`). A test (`tests/unit/test_transition_docs.py`) compares the table below with the `TRANSITIONS` constant. A self-transition is never permitted.
+
+| From | Permitted targets |
+|---|---|
+| PENDING | PROCESSING |
+| PROCESSING | COMPLETED, FAILED, NEEDS_REVIEW |
+| NEEDS_REVIEW | APPROVED, PROCESSING, FAILED |
+| FAILED | PROCESSING |
+| COMPLETED | PROCESSING, NEEDS_REVIEW |
+| APPROVED | PROCESSING |
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING: upload accepted
+    PENDING --> PROCESSING: worker claims the upload job
+    PROCESSING --> COMPLETED: all stages ok, all rules pass, indexed, no review needed
+    PROCESSING --> NEEDS_REVIEW: decide_escalation returns (true, review_reason)
+    PROCESSING --> FAILED: technical failure after retries, budget exceeded, startup sweep
+    NEEDS_REVIEW --> APPROVED: review saved, strict valid, no unacknowledged failures
+    NEEDS_REVIEW --> PROCESSING: POST /extract or POST /ocr; clears review_reason
+    NEEDS_REVIEW --> FAILED: permitted by the table; no current flow uses it
+    FAILED --> PROCESSING: POST /retry, POST /ocr, or POST /extract; clears failed_stage and last_error
+    COMPLETED --> PROCESSING: re-run (POST /ocr or POST /extract)
+    COMPLETED --> NEEDS_REVIEW: POST /validate finds a failing rule (validation_failed)
+    APPROVED --> PROCESSING: re-run (POST /ocr or POST /extract)
+```
+
+### Who triggers each transition
+
+| Transition | Triggered by | Condition |
+|---|---|---|
+| PENDING to PROCESSING | JobRunner worker (`claim`) | The upload job is picked up. This is the only transition made at claim time. |
+| PROCESSING to COMPLETED | JobRunner end-of-run via `decide_escalation` | All stages succeeded, no failing rule, indexed, no review needed. Clears `failed_stage`, `last_error`, `review_reason`. |
+| PROCESSING to NEEDS_REVIEW | JobRunner end-of-run via `decide_escalation` | Returns `(true, reason)` with reason `empty_text`, `unclassified`, `low_confidence`, `extraction_invalid`, or `validation_failed`. Sets `review_reason` and `escalated=true`. Never sets `failed_stage` or `last_error`. |
+| PROCESSING to FAILED | JobRunner (technical failure after retries, or budget exceeded) and the startup sweep | Sets `failed_stage` and `last_error`. The audit entry carries `failed_stage`. |
+| NEEDS_REVIEW to APPROVED | `ReviewService` | Strict valid and zero unacknowledged failures. `review_reason` is retained. |
+| NEEDS_REVIEW to PROCESSING | `POST /extract` route (with or without `document_type` override) or `POST /ocr` route, in the same transaction that inserts the job | Clears `review_reason`. The audit entry keeps the previous one. |
+| NEEDS_REVIEW to FAILED | None. The table permits it; no flow uses it. | Reserved. |
+| FAILED to PROCESSING | `POST /retry`, `POST /ocr`, or `POST /extract` route, in the same transaction that inserts the job | Clears `failed_stage` and `last_error`. The audit entry keeps them. |
+| COMPLETED to PROCESSING | `POST /ocr` or `POST /extract` route | Re-run. |
+| COMPLETED to NEEDS_REVIEW | `ValidationService` via `decide_escalation` | `POST /validate` finds a failing rule: `review_reason=validation_failed`, `escalated=true`. |
+| APPROVED to PROCESSING | `POST /ocr` or `POST /extract` route | Re-run. |
+
+For a standalone `POST /validate` on a document with no permitted route to NEEDS_REVIEW (APPROVED, PROCESSING, FAILED, PENDING), results are stored and the status stays unchanged.

@@ -86,7 +86,9 @@ Date: 2026-11-27 (user decisions unless noted).
 | D-PADDLE | Python 3.11.9, paddlepaddle 3.3.1, paddleocr 3.7.0 (3.x `predict` API), `enable_mkldnn=False`, mobile models, `PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True` (exact string), `OCR_ISOLATE_PROCESS` default on (`docs/spikes/paddleocr.md`). | Approved |
 | D-MODEL | `OLLAMA_MODEL=qwen3:4b-instruct` (Apache-2.0), `num_ctx` 8192, think false. | Approved |
 | D-DISPLAY | Keep a separate display copy (`docs/spikes/display-copy.md`). | Approved |
+| D-PHASE2-DEPS | Installed into `backend\.venv` (Python 3.11.9) in task 14.2 and pinned in `backend/requirements.txt`: paddlepaddle 3.3.1, paddleocr 3.7.0 (paddlex 3.7.2), pypdfium2 5.15.2, Pillow 13.0.0, opencv-contrib-python 4.10.0.84. `pip check` clean. torch and sentence-transformers wait for Phase 5. `OCR_ISOLATE_PROCESS` default changed to `true` per D-PADDLE (`app/config.py`, `.env.example`). | Approved |
 | D-PDF-ERR | `classify_pdfium_error` rule: `err_code` 4 means encrypted, anything else means corrupt (`docs/spikes/pypdfium2-encrypted-pdf.md`). | Approved |
+| D-FAULTHANDLER | pypdfium2 prints a harmless access-violation trace at import when pytest's faulthandler plugin is active, which makes the default `pytest -q` noisy and can give a non-zero exit in PowerShell. `backend/pytest.ini` therefore has `addopts = -p no:faulthandler -m "not live"`. Only the pytest plugin is disabled, the application is unchanged. | Approved |
 
 ## 3. Deliberate Blueprint departures
 
@@ -111,13 +113,13 @@ Versions are pinned in the lock or requirements file when the dependency is firs
 | alembic | 1.20.1 | Schema migrations, including the FTS5 table and triggers; tests build schemas through migrations, not `create_all` (D-20, D-DB) |
 | httpx | 0.29.0 | Direct Ollama HTTP calls (no LangChain, D-28) and the FastAPI test client |
 | pydantic-settings | 2.16.3 | Typed settings with startup validation (D-SETTINGS) |
-| python-multipart | pinned at install | Required by FastAPI for multipart file upload |
+| python-multipart | 0.0.34 | Required by FastAPI for multipart file upload |
 | hypothesis | 6.170.17 | Property-based tests (D-TESTS) |
 | react-router-dom | 7.18.7 | Page routing in the Frontend |
 | vitest | 5.1.2 | Frontend unit and source-scan tests |
 | React Testing Library | 16.3.3 | Frontend component tests |
 | jsdom | 29.1.1 | DOM environment for Vitest |
-| psutil | pinned at install | Total RAM and free disk checks for the upload resource gate (D-RESOURCE-GATE) |
+| psutil | 7.2.2 | Total RAM and free disk checks for the upload resource gate (D-RESOURCE-GATE) |
 | jinja2 | pinned at install | Prompt templates for classification, extraction and chat |
 | wrangler | none (documentation-only, never installed) | Cloudflare Worker and Pages instructions in docs only (D-worker, D-CLOUDFLARE) |
 | axios | 1.21.1 (MIT) | HTTP client, used only inside `frontend/src/services/api.ts` (D-AXIOS) |
@@ -131,3 +133,5 @@ Versions are pinned in the lock or requirements file when the dependency is firs
 Checkpoint 10: APPROVED 2026-11-29
 
 Phase 1 (Foundation and UI) approved by the user.
+Checkpoint 20: APPROVED 2026-11-29
+Phase 2 (OCR, PDF and image processing) approved by the user.

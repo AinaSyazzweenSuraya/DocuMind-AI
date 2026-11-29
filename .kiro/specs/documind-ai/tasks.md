@@ -332,7 +332,7 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
     - _Requirements: 20.13, 20.15, 20.16_
     - _Depends on: 3.4, 3.5, 3.6, 4.3, 4.6, 5.8, 5.9, 6.3, 6.5, 7.3, 8.6, 9.3_
 
-- [-] 10. Checkpoint - Phase 1 complete (Foundation and UI)
+- [x] 10. Checkpoint - Phase 1 complete (Foundation and UI)
   - Stop and ask the user for approval. Run the full backend and frontend suites and `npm run build` (all exit 0, zero failed, zero skipped). Confirm `check_traceability.py --phase 1` passes and every Phase 1 spike result is recorded (`docs/spikes/README.md`).
   - Present the results and record the explicit approval (`Checkpoint 10: APPROVED <date>`) or the requested changes in `docs/decisions.md`. No Phase 2 task may start until this is recorded.
   - Ensure all tests pass, ask the user if questions arise.
@@ -340,343 +340,343 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
 
 ### Phase 2: OCR Engine (upload, preprocessing, OCR, jobs, Retry, results display)
 
-- [ ] 11. Document status state machine
-  - [~] 11.1 Implement the status enum, Transition_Table and `can_transition`
+- [x] 11. Document status state machine
+  - [x] 11.1 Implement the status enum, Transition_Table and `can_transition`
     - In `app/services/status_service.py` define the six uppercase `Status` values and the constant `TRANSITIONS` exactly as design 7.3 (PENDING to PROCESSING; PROCESSING to COMPLETED, FAILED, NEEDS_REVIEW; NEEDS_REVIEW to APPROVED, PROCESSING, FAILED; FAILED to PROCESSING; COMPLETED to PROCESSING, NEEDS_REVIEW; APPROVED to PROCESSING) and `can_transition(current, target)`. `ocr_failed`, `reviewed`, `indexed` and `escalated` are not statuses (Req 14.14).
     - Tests (unit): the table equals the 11-edge set above, every self-transition is rejected, the former values are not members.
     - _Requirements: 14.10, 14.14_
     - _Depends on: Phase gate: 10_
-  - [~] 11.2 Implement `StatusTransitionService`
+  - [x] 11.2 Implement `StatusTransitionService`
     - `transition(session, document_id, target, *, actor, reason, job_id, failed_stage, last_error, review_reason, escalated, details)` validates with `can_transition`, performs a compare-and-set `UPDATE ... WHERE status = :current` and applies the side effects of design 7.3: entering PROCESSING clears `failed_stage`, `last_error`, `review_reason` and `escalated`; FAILED requires and sets `failed_stage` and `last_error` and clears `review_reason`; NEEDS_REVIEW requires a `review_reason` from the five permitted values, sets it with `escalated=true` and clears `failed_stage` and `last_error`; COMPLETED clears all three; APPROVED clears `failed_stage` and `last_error` and retains `review_reason` and `escalated`; `updated_at` always. It writes one `audit_log` row per accepted change in the caller's transaction. The row keeps the cleared values (Req 14.11), the `review_reason` for a transition into NEEDS_REVIEW and the `failed_stage` for a transition into FAILED (Req 14.15). A rejected change leaves the status unchanged, logs the document id, current status and rejected target, writes no audit row and raises `InvalidTransitionError` (HTTP 409, message names the current status). A lost race is rejected the same way.
     - Tests (integration, migrated DB): accepted change writes exactly one audit row; rejected writes none and logs; FAILED without `failed_stage` or `last_error` raises; NEEDS_REVIEW without a valid `review_reason` raises; side effects per target; cleared values kept in the audit row for FAILED to PROCESSING and NEEDS_REVIEW to PROCESSING; APPROVED retains `review_reason`; lost compare-and-set.
     - _Requirements: 14.2, 14.9, 14.10, 14.11, 14.12, 14.14, 14.15_
     - _Depends on: 11.1, Phase gate: 10_
-  - [~] 11.3 Add the status-writer source-scan test
+  - [x] 11.3 Add the status-writer source-scan test
     - `tests/unit/test_status_single_writer.py` fails if `status=` is assigned to a `Document`, or `UPDATE documents SET status` appears, outside `status_service.py`, and fails if `documents_repo` exposes a status setter.
     - _Requirements: 14.8, 14.10, 14.12_
     - _Depends on: 11.2, Phase gate: 10_
-  - [~] 11.4 Write property test for the transition table
+  - [x] 11.4 Write property test for the transition table
     - **Property 41: Document status changes only through the Transition_Table**
     - **Validates: Requirements 14.2, 14.10, 14.11, 14.12, 14.14, 14.15, 4.9, 6.3**
     - Cover all 36 (current, target) pairs including self-transitions. The 409 and no-job half for `/ocr`, `/retry` and `/extract` is exercised by tasks 16.18 and 25.4.
     - _Depends on: 11.2, Phase gate: 10_
-  - [~] 11.5 Document the Transition_Table and test it against the code
+  - [x] 11.5 Document the Transition_Table and test it against the code
     - Add the Transition_Table section to `docs/architecture.md` (table, state diagram, trigger table of design 7.3). `tests/unit/test_transition_docs.py` parses the docs table and asserts it equals `TRANSITIONS`.
     - _Requirements: 14.10, 14.12, 16.4_
     - _Depends on: 11.1, Phase gate: 10_
 
-- [ ] 12. Stage interfaces, fakes and providers
-  - [~] 12.1 Define the eight stage modules with their Protocols and result types
+- [x] 12. Stage interfaces, fakes and providers
+  - [x] 12.1 Define the eight stage modules with their Protocols and result types
     - Under `app/services/ai/` create `ocr.py` (`OcrEngine`), `classify.py` (`Classifier`), `extract.py` (`Extractor`, `ExtractionOutcome`), `validate.py` (`Validator`, `DuplicateLookup`), `embed.py` (`Embedder`), `retrieve.py` (`Retriever`, `VectorStore` with `upsert`, `search`, `delete_document`, `set_document_type`, plus `VectorPoint`, `VectorHit`, `SearchHit`), `rag.py` (`RagGenerator`) and `agent.py` (`WorkflowAgent`, `DocumentState`). Each module holds its Protocol and later its implementations; no stage is defined inside another stage's module. `ollama_client.py` is a shared helper, not a stage.
     - Tests (unit): each Protocol is importable and a minimal class satisfies it structurally.
     - _Requirements: 19.1, 19.2_
     - _Depends on: Phase gate: 10_
-  - [~] 12.2 Create the shared fakes and synthetic fixtures (single owner of all fakes)
+  - [x] 12.2 Create the shared fakes and synthetic fixtures (single owner of all fakes)
     - `backend/tests/fixtures/fakes.py`: `FakeOcrEngine` (scripted per page, including failure, timeout and delay), `FakeOllamaClient` (scripted responses or exceptions, records calls), `InMemoryVectorStore` (satisfies `VectorStore`, can be told to fail), `FakeEmbedder` (deterministic hash vectors, can fail), `FakeDuplicateLookup`, and a fake for each remaining stage. Add synthetic fixture files (small PDF, PNG, sample OCR text, valid and invalid lenient and strict JSON). Synthetic data only (OI-04).
     - Tests (unit): each fake satisfies its Protocol, failure injection works, `InMemoryVectorStore` upsert and delete-by-document behave.
     - _Requirements: 19.2, 19.3, 20.4_
     - _Depends on: 12.1, Phase gate: 10_
-  - [~] 12.3 Implement stage providers, the `Stages` bundle and the bootstrap package
+  - [x] 12.3 Implement stage providers, the `Stages` bundle and the bootstrap package
     - In `dependencies.py` add one `get_<stage>` provider per stage reading `app.state`, plus a `Stages` dataclass that `create_app(stages=...)` accepts, so tests swap any single stage through `app.dependency_overrides` or the bundle. Create `app/bootstrap/__init__.py` with `register_all` (task 6.1 contract) and the convention: one module per singleton (`ocr`, `jobs`, `ollama`, `embedder`, `vectors`, `warmup`), each exposing `register(app, settings)`.
     - Tests (API): overriding one provider changes only that stage; the bootstrap package discovers a module added by a test.
     - _Requirements: 19.2, 19.3_
     - _Depends on: 12.1, Phase gate: 10_
-  - [~] 12.4 Add the modularity architecture tests
+  - [x] 12.4 Add the modularity architecture tests
     - `tests/unit/test_stage_modules.py`: one module per stage under `services/ai`, no stage class defined in another stage's module, and no import cycles between stage modules (AST import graph).
     - _Requirements: 19.1_
     - _Depends on: 12.1, Phase gate: 10_
 
-- [ ] 13. PDF inspection, rendering and preprocessing
-  - [~] 13.1 Implement PDF inspection with pypdfium2 from the recorded spike results
+- [x] 13. PDF inspection, rendering and preprocessing
+  - [x] 13.1 Implement PDF inspection with pypdfium2 from the recorded spike results
     - Read `docs/spikes/pypdfium2-license.md` (task 1.3) and `docs/spikes/pypdfium2-encrypted-pdf.md` (task 1.8) first. Add `pypdfium2`, `pillow` and `opencv-python-headless` to `requirements.txt` at the pinned versions with `docs/licenses.md` rows, only if the license spike recorded an accepted result. In `services/preprocessing/render.py` add `PDFIUM_LOCK` (RLock) and `inspect_pdf(path)` returning `page_count` or raising `PdfEncrypted` or `PdfCorrupt` (also for zero pages). The rule that separates the two lives in one function `classify_pdfium_error` that implements exactly the rule recorded in the encrypted-PDF spike (exception type, message or code), with no check taken from memory. A PDF that cannot be classified as encrypted is rejected as corrupt, never accepted. Documents are always closed.
     - Tests (unit): the real encrypted fixture from spike 1.8 raises `PdfEncrypted`; a truncated file raises `PdfCorrupt`; a valid generated PDF returns its count; the lock is held during the call; a test reads the spike file and fails if it records no rule.
     - _Requirements: 1.9, 1.10, 3.1, 16.8, 20.16_
     - _Depends on: 1.3, 1.8, 12.2, Phase gate: 10_
-  - [~] 13.2 Implement page rendering and image loading
+  - [x] 13.2 Implement page rendering and image loading
     - `render.py`: `render_page(pdf, index)` at 300 DPI with the long side capped at `MAX_RENDER_SIDE_PX`, pages rendered one at a time in order from page 1 and closed after use, and `load_image(path)` loading JPG or PNG as one page. Every page is rasterized and any embedded text layer is ignored (OI-22).
     - Tests (unit): N pages give N images in order; oversized pages respect the cap; a PDF with a text layer is still rendered as an image.
     - _Requirements: 3.1, 3.6_
     - _Depends on: 13.1, Phase gate: 10_
-  - [~] 13.3 Implement the preprocessing steps and the two page variants
+  - [x] 13.3 Implement the preprocessing steps and the two page variants
     - Read `docs/spikes/display-copy.md` (task 1.10) first; this task implements its recorded decision. `services/preprocessing/steps.py`: pure functions for grayscale, resize (long side at most `OCR_MAX_SIDE_PX`, default 2600, never upscaled), contrast (CLAHE), denoise, deskew and threshold, plus `preprocess_page(rendered, settings)` returning `PageImages(ocr, display)` as in design 4.3.1. The skew angle is estimated once. The OCR-input image is grayscale, resize, contrast, denoise, deskew, threshold in exactly that order (Req 3.2). The display image uses contrast and deskew only, keeps the page colors and is never binarized (Req 3.7). If the spike decided "serve the OCR-input image as the display image", `display` is the OCR image, `PageImageStore.resolve("display")` falls back to `<page>_ocr.png`, and the Req 3 amendment is recorded in `docs/decisions.md`.
     - Tests (unit): each step on a synthetic image; a spy test that asserts the call order grayscale, resize, contrast, denoise, deskew, threshold; no upscaling and the 2600 cap; the display image has more than two distinct gray levels for a gradient page while the OCR image has at most two.
     - _Requirements: 3.2, 3.7, 3.11, 24.1_
     - _Depends on: 1.10, 12.2, Phase gate: 10_
-  - [~] 13.4 Implement per-page processing, image storage and failure recording
+  - [x] 13.4 Implement per-page processing, image storage and failure recording
     - Process each page: render or load, preprocess, and write `DATA_DIR/processed/<doc_id>/<page>_ocr.png` and `<page>_display.png` (page is 1-based) through a `PageImageStore` that encodes and parses document, page and variant from the path and resolves paths only under `DATA_DIR/processed`. Per `docs/spikes/display-copy.md` (task 1.10), this storage layout is final only with that result recorded. The Preprocessor opens `DATA_DIR/uploads` read-only and writes nowhere else, so the original upload stays byte-for-byte unchanged (Req 3.10). A page failure records the page number and error as an `ocr_results` row with `status='failed'` and `error_details`, keeps the other pages' images and continues. If every page fails, the stage reports "no page could be processed" with `failed_stage='preprocessing'` as a stage result (the runner sets FAILED, task 16.7).
     - Tests (integration with fakes): both variants written per page with the documented names; original hash unchanged before and after; partial failure keeps other images and rows; total failure result; name round trip (document, page and variant recovered); path escape rejected.
     - _Requirements: 3.3, 3.4, 3.5, 3.10_
     - _Depends on: 1.10, 12.1, 13.2, 13.3, Phase gate: 10_
-  - [~] 13.5 Write property test for page rendering order and count
+  - [x] 13.5 Write property test for page rendering order and count
     - **Property 6: Page rendering preserves order and count**
     - **Validates: Requirements 3.1, 3.2, 3.3**
     - _Depends on: 13.4, Phase gate: 10_
-  - [~] 13.6 Write property test for partial and total page failure
+  - [x] 13.6 Write property test for partial and total page failure
     - **Property 7: Partial page failures never abort a document; total failure does**
     - **Validates: Requirements 3.4, 3.5**
     - _Depends on: 13.4, Phase gate: 10_
 
-- [ ] 14. OCR engine
-  - [~] 14.1 Implement the OCR timeout runner
+- [x] 14. OCR engine
+  - [x] 14.1 Implement the OCR timeout runner
     - `app/services/ocr_timeout.py` `run_with_timeout(fn, timeout_s)`: the soft thread timeout by default (the page is marked failed and the engine lock stays held until the stuck call returns), and with `OCR_ISOLATE_PROCESS=true` a spawned subprocess terminated at the timeout (OI-46). Which default ships is the decision recorded in `docs/spikes/paddleocr.md` (task 1.2).
     - Tests (unit): a slow function times out at the limit in both modes; a fast one returns; exceptions propagate typed.
     - _Requirements: 4.1, 4.4_
     - _Depends on: 1.2, Phase gate: 10_
-  - [~] 14.2 Implement `PaddleOcrEngine`
+  - [x] 14.2 Implement `PaddleOcrEngine`
     - Add `paddlepaddle` and `paddleocr` at the versions proven in `docs/spikes/paddleocr.md` and `docs/spikes/combined-env.md` (with `docs/licenses.md` rows). Construct the engine once (module `app/bootstrap/ocr.py`) using the connectivity-check setting recorded in `docs/spikes/paddleocr-connectivity.md` (task 1.9), never an assumed name. Lazy-import PaddleOCR, guard calls with a lock, and implement `parse_paddle_result` for the installed major version (3.x or 2.x per spike 1.2) returning text, boxes with confidence and elapsed milliseconds. Errors return a failed `OcrPageResult`.
     - Tests: unit tests of `parse_paddle_result` against recorded 3.x and 2.x samples; engine failure mapping; the app starts without PaddleOCR importable (lazy import). A `live` test that fails, not skips, if PaddleOCR is missing.
     - _Requirements: 4.1, 4.2, 18.8_
     - _Depends on: 1.2, 1.7, 1.9, 12.3, 14.1, Phase gate: 10_
-  - [~] 14.3 Implement the OCR orchestration service
+  - [x] 14.3 Implement the OCR orchestration service
     - For each processed page call the engine through the timeout runner (`OCR_PAGE_TIMEOUT_S`, default 30 s), store exactly one `ocr_results` row per page (success, success with empty text as `completed`, or `failed` with the reason), keep the rows of other pages, retain bounding boxes when returned, and report the stage result: continue if at least one page succeeded, or `failed_stage='ocr'` with `last_error` if every page failed. Status changes are made by the runner, not here.
     - Tests (integration with `FakeOcrEngine`): mixed outcomes, empty-text page, timeout page, all failed; every page of a PDF with a text layer is sent to the engine (Req 3.6, OI-22).
     - _Requirements: 4.1, 4.3, 4.4, 4.5, 4.6, 3.6_
     - _Depends on: 13.4, 14.2, Phase gate: 10_
-  - [~] 14.4 Write property test for OCR aggregation
+  - [x] 14.4 Write property test for OCR aggregation
     - **Property 8: OCR per-page outcomes aggregate correctly**
     - **Validates: Requirements 4.2, 4.3, 4.4, 4.5, 4.6**
     - _Depends on: 14.3, Phase gate: 10_
 
-- [ ] 15. Document upload
-  - [~] 15.1 Implement the resource gate and the queue gate
+- [x] 15. Document upload
+  - [x] 15.1 Implement the resource gate and the queue gate
     - `app/services/resource_gate.py` using `psutil` (add with a `docs/decisions.md` entry). Resource rule: reject with `INSUFFICIENT_RESOURCES` (503, message names the resource) when `psutil.disk_usage(DATA_DIR).free < MIN_FREE_DISK_GB` or `psutil.virtual_memory().total < MIN_TOTAL_RAM_GB` (installed RAM, never instantaneous free RAM). Queue rule: reject with `QUEUE_FULL` (HTTP 429) when the number of jobs with status `queued` is at or above `MAX_QUEUED_JOBS` (default 20); the message states that the processing queue is full, names `MAX_QUEUED_JOBS` with its current value and asks the user to retry later. The gate runs before any bytes are streamed and a rejection stores no file and creates no documents row and no job. Trigger endpoints (`/ocr`, `/extract`, `/retry`) are not subject to the queue gate. Probes and the queue count are injectable.
     - Tests (unit): each resource below its minimum, free RAM ignored, the error text names the resource; the queue at `MAX_QUEUED_JOBS` minus 1 accepted and at the limit rejected with 429, the message names the limit and asks to retry later, `running` jobs are not counted.
     - _Requirements: 1.12, 21.5, 23.1, 23.7, 19.5_
     - _Depends on: Phase gate: 10_
-  - [~] 15.2 Write property test for the resource gate
+  - [x] 15.2 Write property test for the resource gate
     - **Property 30: Upload is gated by free disk and total installed RAM without affecting existing documents**
     - **Validates: Requirements 21.5**
     - _Depends on: 15.1, Phase gate: 10_
-  - [~] 15.3 Implement upload security helpers
+  - [x] 15.3 Implement upload security helpers
     - `core/security.py` additions: `sanitize_filename` (basename, strip `..`, separators and control characters, max 255, display only), `sniff_mime` from magic bytes (`%PDF-`, `FF D8 FF`, `89 50 4E 47 0D 0A 1A 0A`), `EXT_TO_MIME`, `new_storage_name(ext)` (server-generated uuid) and a streaming SHA-256 hasher.
     - Tests (unit): sanitizer cases (separators, `..`, non-ASCII, control characters, 300 characters), sniffing per type, mismatch, hash determinism.
     - _Requirements: 1.1, 1.3, 1.5, 22.3, 22.4_
     - _Depends on: Phase gate: 10_
-  - [~] 15.4 Implement streaming upload receipt and validation
+  - [x] 15.4 Implement streaming upload receipt and validation
     - In `upload_service.py` implement `stream_to_temp` (1 MiB chunks into `DATA_DIR/tmp`, counts bytes, hashes, aborts at `MAX_UPLOAD_MB` with `FILE_TOO_LARGE` stating the limit, deletes the temp file) and the check order of design 14.3 up to the PDF checks: empty file, extension, size, empty, sniff versus extension, then for PDFs `inspect_pdf` mapped to `PDF_ENCRYPTED` and `PDF_CORRUPT` per `docs/spikes/pypdfium2-encrypted-pdf.md`, and the page limit `PDF_TOO_MANY_PAGES` stating the limit and the count found. Every rejection leaves no file and no row. Add `python-multipart` with a `docs/decisions.md` entry.
     - Tests (validation): each rejection code and message, oversize stops reading at the limit (counted bytes), temp file removed, page limit from `MAX_PDF_PAGES`.
     - _Requirements: 1.1, 1.3, 1.4, 1.7, 1.9, 1.10, 22.8_
     - _Depends on: 1.8, 13.1, 15.3, Phase gate: 10_
-  - [~] 15.5 Implement upload persistence, deduplication and rollback
+  - [x] 15.5 Implement upload persistence, deduplication and rollback
     - Continue `store_upload`: if the hash exists return the existing record flagged duplicate and delete the temp file; otherwise move the file atomically to `DATA_DIR/uploads/<uuid>.<ext>` and insert the row (status PENDING, relative `file_path`, `page_count`, sanitized display name). On `IntegrityError` from a concurrent same-hash upload remove the stored file and return the existing record as a duplicate. On any other failure remove the stored file and raise `UploadFailed`. Job enqueue is injected and wired by task 16.9.
     - Tests (integration): duplicate returns the same record; a simulated insert race returns a duplicate, never an error; an injected DB failure leaves no file and no row (Req 1.8); the storage name contains none of the user filename.
     - _Requirements: 1.2, 1.5, 1.6, 1.8, 22.3, 22.4_
     - _Depends on: 15.4, Phase gate: 10_
-  - [~] 15.6 Implement `POST /api/documents/upload`
+  - [x] 15.6 Implement `POST /api/documents/upload`
     - In `routes_documents.py` accept multipart, call the resource and queue gate first, return 201 with `UploadResult` (`DocumentRecord` plus `duplicate:false`) or 200 with `duplicate:true`, mapping every error code of design 14.4. The router uses `require_auth`. The `curl.exe -F` example goes into `docs/api.md` (task 19.2).
     - Tests (API and validation): 201, 200 duplicate, 400/413/422/429/503 bodies with the envelope, response status PENDING, auth required when a token is configured.
     - _Requirements: 1.2, 1.3, 1.4, 1.6, 1.7, 1.9, 1.10, 1.12, 21.5, 23.7_
     - _Depends on: 12.3, 15.1, 15.5, Phase gate: 10_
-  - [~] 15.7 Write property test for the upload acceptance rule
+  - [x] 15.7 Write property test for the upload acceptance rule
     - **Property 1: Upload acceptance matches the type and emptiness rule exactly**
     - **Validates: Requirements 1.1, 1.2, 1.3, 1.7**
     - _Depends on: 15.6, Phase gate: 10_
-  - [~] 15.8 Write property test for identical content
+  - [x] 15.8 Write property test for identical content
     - **Property 2: Identical file content always yields the same document**
     - **Validates: Requirements 1.5, 1.6**
     - Include concurrent attempts with threads against a file-backed test database.
     - _Depends on: 15.6, Phase gate: 10_
-  - [~] 15.9 Write property test for upload limits and PDF integrity
+  - [x] 15.9 Write property test for upload limits and PDF integrity
     - **Property 40: Upload limits and PDF integrity are enforced before any storage**
     - **Validates: Requirements 1.4, 1.9, 1.10, 22.8**
     - _Depends on: 15.6, Phase gate: 10_
-  - [~] 15.10 Write property test for filename sanitization
+  - [x] 15.10 Write property test for filename sanitization
     - **Property 32: Filename sanitization never leaks user input into the storage path**
     - **Validates: Requirements 22.3, 22.4**
     - _Depends on: 15.5, Phase gate: 10_
-  - [~] 15.11 Write property test for the full-queue rejection
+  - [x] 15.11 Write property test for the full-queue rejection
     - **Property 57: A full queue rejects uploads with HTTP 429 and stores nothing**
     - **Validates: Requirements 1.12, 23.7, 24.1**
     - For any number of queued jobs relative to `MAX_QUEUED_JOBS` and any acceptable file: 429 `QUEUE_FULL` if and only if the count has reached the limit, the message names the limit, and a rejected upload leaves no file, no `documents` row and no job.
     - _Depends on: 15.6, Phase gate: 10_
 
-- [ ] 16. Background jobs, the pipeline runner and Retry
-  - [~] 16.1 Implement the job service
+- [x] 16. Background jobs, the pipeline runner and Retry
+  - [x] 16.1 Implement the job service
     - `job_service.py`: `create_and_enqueue(document_id, start_stage)` inserts a `queued` job (the partial unique index allows one active job per document; a second raises `CONFLICT`), `get`, `list_for_document` (newest first), progress and heartbeat updates. The queue count feeds the gate of task 15.1.
     - Tests (integration): create, one-active-job rule, listing order, progress JSON shape `{stage: {status, attempts, started_at, finished_at, error, pages_done, pages_total}}`.
     - _Requirements: 14.5, 21.3, 23.1_
     - _Depends on: Phase gate: 10_
-  - [~] 16.2 Implement the single escalation decision function
+  - [x] 16.2 Implement the single escalation decision function
     - In `services/ai/agent.py` add the pure `decide_escalation(state, threshold)` of design 7.3 returning `(escalate, review_reason)`. The first matching row wins, so each escalation has exactly one reason: OCR text absent gives `(True, "empty_text")`; type None or unclassified gives `(True, "unclassified")`; a non-NULL confidence below the threshold gives `(True, "low_confidence")`; extraction status None, invalid or failed gives `(True, "extraction_invalid")`; any failing rule gives `(True, "validation_failed")`; otherwise `(False, None)`. `review_reason` is None exactly when `escalate` is False. `index_status` is not an input: an indexing failure is a technical failure that ends in FAILED before the decision step, and empty OCR text is already `empty_text`. Technical failures are never inputs. This is the only escalation logic; the runner and the validation service call it, and no stage module sets status.
     - Tests (unit): every branch and precedence pair, a NULL confidence skips the threshold rule, threshold boundaries 0.00, 0.80 and 1.00, a reason is never None when escalate is True.
     - _Requirements: 5.4, 5.5, 5.7, 6.7, 7.6, 14.3, 14.4, 14.8, 14.9, 14.13_
     - _Depends on: 12.1, Phase gate: 10_
-  - [~] 16.3 Write property test for the escalation decision
+  - [x] 16.3 Write property test for the escalation decision
     - **Property 16: The escalation decision function is the single source of the review decision and its reason**
     - **Validates: Requirements 7.6, 14.3, 14.4, 14.8, 14.9, 14.13**
     - Include that no stage module writes `documents.status` (the task 11.3 scan) and that `review_reason` is None exactly when the first element is False.
     - _Depends on: 16.2, Phase gate: 10_
-  - [~] 16.4 Implement the JobRunner worker pool and claim
+  - [x] 16.4 Implement the JobRunner worker pool and claim
     - `services/job_runner.py`: a `ThreadPoolExecutor(max_workers=MAX_CONCURRENT_JOBS)`; `enqueue(job_id)` submits only the id. `claim` re-reads state, skips a job whose Document was deleted or is being deleted (a `DeletionRegistry` lock shared with the delete service), marks the job `running` with `started_at`, `heartbeat_at` and `deadline_at = now + JOB_BUDGET_S`, and moves the Document PENDING to PROCESSING through `StatusTransitionService`. That is the only transition made at claim time: every trigger endpoint (`/ocr`, `/extract`, `/retry`) has already moved its Document to PROCESSING in the request transaction, so a re-run Document is PROCESSING while its job is `queued` (design 3.5). Each stage attempt opens its own `session_scope()` (Req 23.2). The runner is a singleton created in `app/bootstrap/jobs.py`. Jobs beyond the pool size stay queued and a newly uploaded Document stays PENDING.
     - Tests (integration): at most `MAX_CONCURRENT_JOBS` jobs run at once (barrier fake), queued uploads keep the Document PENDING, a queued re-run Document is already PROCESSING, a deleted document is skipped without writes, worker sessions differ from the request session.
     - _Requirements: 23.1, 23.2, 21.3_
     - _Depends on: 11.2, 12.3, 16.1, Phase gate: 10_
-  - [~] 16.5 Implement the stage executor with retries, timeouts, heartbeat and the job budget
+  - [x] 16.5 Implement the stage executor with retries, timeouts, heartbeat and the job budget
     - `_run_stage_with_retry`: per attempt timeout is `min(stage timeout, remaining budget)` (OCR 30 s per page, classification 60 s, extraction 120 s, indexing `INDEX_TIMEOUT_S`). Transient errors and timeouts are retried up to `STAGE_MAX_RETRIES` (3) times with 1 s, 2 s, 4 s backoff capped by the budget; results that are not errors (failed OCR page, invalid extraction, failing rule, uncertain classification) are recorded and not retried. `JOB_BUDGET_S` (10 min) is checked before every stage and attempt; exceeding it ends the run with a budget error. The executor updates `heartbeat_at` and `current_stage` on every attempt and page, and fences every stage write: it first checks that the job is still `running` and discards its result otherwise. A terminal failure sets FAILED with `failed_stage` and `last_error` through the transition service and records the job error. Sleep and clock are injectable.
     - Tests (integration, injected clock): initial attempt plus 3 retries then FAILED with the stage name; a recovered retry continues; budget exceeded fails with a budget message; the uploaded file is kept; a fenced write after the job was failed is discarded.
     - _Requirements: 14.5, 21.4, 4.4, 6.7_
     - _Depends on: 16.4, Phase gate: 10_
-  - [~] 16.6 Implement the downstream reset step
+  - [x] 16.6 Implement the downstream reset step
     - `services/reset_service.py` `reset_downstream(session, document_id, keep_page_images=False)`: delete the Document's `ocr_results`, `extraction_records`, `validation_results`, `document_chunks` (FTS rows go through triggers), Qdrant vectors through the `VectorStore`, processed images (unless `keep_page_images`) and `data/extracted` files, then set `index_status='not_indexed'`. `review_records` and the original upload are kept. It runs at the start of a `preprocessing` run (full reset) and at the start of an `ocr` Retry run (`keep_page_images=True`), after the transition to PROCESSING, so a failed reset ends in FAILED rather than a half-reset COMPLETED document.
     - Tests (integration with `InMemoryVectorStore`): every downstream artifact is gone, reviews and the upload remain, page images remain only with `keep_page_images=True`, a vector-store failure ends FAILED with `failed_stage='preprocessing'`.
     - _Requirements: 23.6, 23.10, 9.8_
     - _Depends on: 12.2, 16.4, Phase gate: 10_
-  - [~] 16.7 Implement the stage plan, `resume_plan` and the end-of-run decision
+  - [x] 16.7 Implement the stage plan, `resume_plan` and the end-of-run decision
     - Define the stage order of design 3.5: `preprocessing`, `ocr`, `indexing`, `classification`, `extraction`, `validation`, then the decision step, and `resume_plan(start_stage)` returning the list from `start_stage` onward. Triggers: upload and `POST /ocr` start at `preprocessing`; `POST /extract` starts at `extraction`; `POST /retry` starts at the stored `failed_stage` (task 16.17). Stage bodies register through modules in `app/services/stages/` (`preprocessing.py`, `ocr.py` now; `classification.py`, `extraction.py`, `validation.py`, `indexing.py` in later phases), so a later task adds its own module. The runner executes the registered stages from `start_stage`, records stage progress per stage and page, maps a terminal stage result to FAILED (`failed_stage` `preprocessing` or `ocr`), and ends by calling `decide_escalation` and transitioning PROCESSING to COMPLETED or to NEEDS_REVIEW with `review_reason` and `escalated`. A finished job ends `succeeded` in both cases. Until classification lands, a finished run ends NEEDS_REVIEW with `review_reason=unclassified` (or `empty_text`), which is the function's correct output for a document with no type.
     - Tests (integration with fakes): upload to terminal status with one `ocr_results` row per page; total preprocessing failure and total OCR failure end FAILED with the right `failed_stage` and no `review_reason`; at least one good page continues; `resume_plan` returns the documented suffix for each of the six stage names; NEEDS_REVIEW leaves `failed_stage` and `last_error` NULL and the job `succeeded`.
     - _Requirements: 3.5, 4.6, 14.1, 14.8, 14.9, 14.13, 21.3, 23.10_
     - _Depends on: 13.4, 14.3, 16.2, 16.5, 16.6, Phase gate: 10_
-  - [~] 16.8 Implement the startup sweep
+  - [x] 16.8 Implement the startup sweep
     - `JobRunner.startup_sweep()` runs in the lifespan before the pool starts, in one pass (design 3.5, scenarios 1a and 1b): (1) a `queued` job whose Document is PENDING stays queued and is submitted to the pool again, its Document stays PENDING (OI-54 b); (2) every other unfinished job (`running`, or `queued` with a Document that a trigger already moved to PROCESSING) is set to `failed` with "Interrupted by backend restart" and its Document moves PROCESSING to FAILED with `failed_stage` equal to the job's `current_stage` (or its `start_stage` when no stage had started) and a `last_error` describing the interruption; (3) every Document still PROCESSING without any unfinished job moves to FAILED with `failed_stage` equal to the last stage in `stage_progress` (or `preprocessing` when none). Each transition writes an audit row. The sweep uses only the PROCESSING to FAILED transition, never PENDING to FAILED; Documents in any other status are untouched. Every swept Document is accepted by `POST /retry` (task 16.18).
     - Tests (integration): each status and job-state combination (PROCESSING with a running job, with a queued job, with no job; PENDING with a queued job; COMPLETED, APPROVED, NEEDS_REVIEW and FAILED untouched); every change goes through `StatusTransitionService`; a swept Document is retried successfully with a fake.
     - _Requirements: 23.3, 23.8, 14.10, 14.15_
     - _Depends on: 16.4, 16.7, Phase gate: 10_
-  - [~] 16.9 Wire job enqueue into the upload path
+  - [x] 16.9 Wire job enqueue into the upload path
     - `upload_service` calls `job_service.create_and_enqueue(doc.id, 'preprocessing')` after the insert (rolling back the stored file and row if that fails) and the upload route returns without waiting for the job.
     - Tests (API with fakes): upload then poll `GET /api/documents/{id}` until a terminal status; the response status is PENDING or PROCESSING; a failed enqueue leaves no file and no row.
     - _Requirements: 21.3, 1.2, 1.8_
     - _Depends on: 15.5, 15.6, 16.7, Phase gate: 10_
-  - [~] 16.10 Implement `POST /api/documents/{id}/ocr` and the job endpoints
+  - [x] 16.10 Implement `POST /api/documents/{id}/ocr` and the job endpoints
     - `POST /api/documents/{id}/ocr` checks existence (404) and `can_transition(current, PROCESSING)` (409 naming the current status, no job created), then in one transaction moves the Document to PROCESSING through `StatusTransitionService` (clearing `failed_stage`, `last_error`, `review_reason`; the audit row keeps them) and inserts a `queued` job with `start_stage='preprocessing'`, and returns `202 {job_id, status:"PROCESSING", job_status:"queued"}` without waiting. An active job gives 409. `GET /api/jobs/{job_id}` returns one job. `GET /api/documents/{id}/jobs` lists a Document's jobs newest first (404 for an unknown document). The path of the OCR trigger follows design 12.3 (OI-14 stays open in requirements.md).
     - Tests (API): 202 without waiting for a slow fake stage, the Document is PROCESSING while the job is queued, 404, 409 for a PROCESSING document and for an active job (no job, no change), jobs list order.
     - _Requirements: 4.8, 4.9, 14.11, 23.1, 23.6_
     - _Depends on: 15.6, 16.1, 16.4, 16.7, Phase gate: 10_
-  - [~] 16.11 Write property test for bounded retries and the budget
+  - [x] 16.11 Write property test for bounded retries and the budget
     - **Property 28: Stage retries and the overall budget are bounded and converge to FAILED**
     - **Validates: Requirements 14.5, 21.4, 23.1**
     - _Depends on: 16.5, 16.7, Phase gate: 10_
-  - [~] 16.12 Write property test for the startup sweep
+  - [x] 16.12 Write property test for the startup sweep
     - **Property 44: Startup sweep leaves no stale PROCESSING document and no unfinished job that is not safely queued**
     - **Validates: Requirements 23.3, 23.8, 14.10**
     - _Depends on: 16.8, 16.18, Phase gate: 10_
-  - [~] 16.13 Write property test for upload response independence
+  - [x] 16.13 Write property test for upload response independence
     - **Property 29: Upload response time is independent of pipeline processing time**
     - **Validates: Requirements 21.3, 1.2**
     - _Depends on: 16.9, Phase gate: 10_
-  - [~] 16.14 Write property test for the OCR re-run reset
+  - [x] 16.14 Write property test for the OCR re-run reset
     - **Property 48: Re-running OCR resets downstream data completely**
     - **Validates: Requirements 23.6, 9.8**
     - _Depends on: 16.6, 16.7, Phase gate: 10_
-  - [~] 16.15 Add the background-load responsiveness test
+  - [x] 16.15 Add the background-load responsiveness test
     - An integration test runs fake slow stages while it measures `GET /api/health` and `GET /api/documents` latency over repeated calls with generous thresholds (for example 1 s and 3 s at the 95th percentile, using fakes so it is stable). Real-hardware numbers are measured manually in task 59.1.
     - _Requirements: 21.2, 21.6_
     - _Depends on: 16.9, 17.1, Phase gate: 10_
-  - [~] 16.16 Implement the `JobWatchdog` for stuck jobs
+  - [x] 16.16 Implement the `JobWatchdog` for stuck jobs
     - `services/job_watchdog.py`, started by `JobRunner.start()` and waking every 30 s: it selects `running` jobs whose `deadline_at` has passed or whose `heartbeat_at` is older than `STUCK_JOB_S` (default 120 s). For each it marks the job `failed` ("exceeded the 10-minute budget" or "no progress"), moves the Document PROCESSING to FAILED with `failed_stage` equal to the job's `current_stage` and an audit row, and relies on the fencing of task 16.5 so the late worker's writes are discarded. A thread that never returns keeps its pool slot (OI-46 limitation, documented); the startup sweep repairs the state after a restart. Clock and interval are injectable.
     - Tests (integration, injected clock): a running job past its deadline and one with a stale heartbeat are failed and their Documents become FAILED with the running stage; a healthy job is untouched; a late worker write is discarded; the failed Document is accepted by `POST /retry` with a fresh budget; `STUCK_JOB_S` is read from settings.
     - _Requirements: 14.5, 21.4, 23.8_
     - _Depends on: 16.5, 16.8, Phase gate: 10_
-  - [~] 16.17 Implement Retry resumption (`retry_service`)
+  - [x] 16.17 Implement Retry resumption (`retry_service`)
     - `services/retry_service.py` `start_retry(session, document_id)`: 404 if absent; 409 `CONFLICT` naming the current status when the status is not FAILED (including NEEDS_REVIEW) and 409 defensively when `failed_stage` is empty or unknown; otherwise, in one transaction, `StatusTransitionService` FAILED to PROCESSING (clears `failed_stage` and `last_error`, kept in the audit row) and one `queued` job with `start_stage = failed_stage`. The worker runs `resume_plan(start_stage)` with a fresh `JOB_BUDGET_S`: it never calls a stage module earlier than `failed_stage`, reuses the stored results of earlier stages unchanged, and replaces only the data of the failed stage and later stages (design 3.5.1 table). In this phase `preprocessing` resets everything derived and `ocr` resets from `ocr_results` onward but keeps page images (`reset_downstream(keep_page_images=True)`); `classification`, `extraction`, `validation` and `indexing` are added by tasks 23.4, 24.7, 31.5 and 39.2. After the last stage `decide_escalation` runs on the stored snapshot, so a resumed run ends COMPLETED, NEEDS_REVIEW with the matching `review_reason`, or FAILED with a new `failed_stage` and `last_error`, after which another Retry is accepted (Req 23.13).
     - Tests (integration with fakes, `preprocessing` and `ocr`): resume at `ocr` makes zero preprocessing calls and reuses the stored images; resume at `preprocessing` runs everything; a second failure sets the new `failed_stage` and a further Retry is accepted; PENDING, PROCESSING, COMPLETED, NEEDS_REVIEW and APPROVED give 409 naming the status with no job and no change; an unknown id gives 404.
     - _Requirements: 23.8, 23.9, 23.10, 23.13, 14.11_
     - _Depends on: 11.2, 16.6, 16.7, Phase gate: 10_
-  - [~] 16.18 Implement `POST /api/documents/{id}/retry`
+  - [x] 16.18 Implement `POST /api/documents/{id}/retry`
     - Add the route (no body) to `routes_documents.py`: 202 `{job_id, status:"PROCESSING", job_status:"queued"}` for a FAILED Document, 404 for an unknown id, 409 `CONFLICT` for any status other than FAILED (the message names the current status), each rejection creating no job and changing nothing. It requires `require_auth` and is not subject to the upload queue gate.
     - Tests (API): 202 without waiting for a slow fake; the Document is PROCESSING with `failed_stage` and `last_error` cleared and the audit row holding the cleared values; 404; 409 for each of the five other statuses with the status named; a Document FAILED by the sweep and one FAILED by the watchdog are both accepted; the response shape equals the `/ocr` response.
     - _Requirements: 23.8, 23.9, 14.11, 4.9_
     - _Depends on: 16.10, 16.17, Phase gate: 10_
-  - [~] 16.19 Write the Phase 2 recovery scenario tests (design 23)
+  - [x] 16.19 Write the Phase 2 recovery scenario tests (design 23)
     - Table-driven integration and API tests with fakes, one per scenario row that exists in this phase: 1a startup sweep of a `running` job, of a queued job on a PROCESSING Document and of a job-less PROCESSING Document (FAILED, retryable); 1b a queued job on a PENDING Document is re-queued and stays PENDING; 4a OCR where every page fails (`failed_stage` is `preprocessing` when no page rendered, otherwise `ocr`; the original is kept; Retry resumes there); 4b some pages failed (the run continues and failed pages show their error); 6 queue full (429, nothing stored); 7a stuck job (watchdog); 7b stage timeout on every attempt ends FAILED with that stage; 8 delete while PROCESSING (409, nothing removed); 9 Retry on a non-FAILED status (409 naming the status). Each case asserts the resulting status and fields and that every observed `audit_log` transition is a member of `TRANSITIONS`.
     - _Requirements: 23.14, 23.3, 23.5, 23.7, 23.8, 23.9, 4.6, 21.4_
     - _Depends on: 15.11, 16.9, 16.12, 16.16, 16.18, 17.5, Phase gate: 10_
 
-- [ ] 17. Document listing, detail, deletion, dashboard statistics and page images
-  - [~] 17.1 Implement `GET /api/documents` and `GET /api/documents/{id}`
+- [x] 17. Document listing, detail, deletion, dashboard statistics and page images
+  - [x] 17.1 Implement `GET /api/documents` and `GET /api/documents/{id}`
     - List sorted by `uploaded_at` descending (empty list when none). Detail returns metadata including `status`, `failed_stage`, `last_error`, `review_reason`, `escalated`, `index_status`, plus `jobs`, `ocr_results` sorted ascending by page (bounding boxes only when `include_boxes=true`), the latest extraction, validation results and the latest review, with `null` or `[]` when absent. 404 envelope for an unknown id. Responses within 2 s on fixtures.
     - Tests (API): empty list, ordering, detail with and without sub-records, boxes omitted by default, 404.
     - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 4.7_
     - _Depends on: 16.18, Phase gate: 10_
-  - [~] 17.2 Write property test for listing and not-found
+  - [x] 17.2 Write property test for listing and not-found
     - **Property 3: Document listing is always sorted and reflects existence**
     - **Validates: Requirements 2.1, 2.2, 2.5**
     - _Depends on: 17.1, 17.5, Phase gate: 10_
-  - [~] 17.3 Write property test for detail sub-records
+  - [x] 17.3 Write property test for detail sub-records
     - **Property 4: Document detail reflects presence of sub-records accurately**
     - **Validates: Requirements 2.3, 2.4**
     - _Depends on: 17.1, Phase gate: 10_
-  - [~] 17.4 Write property test for OCR result ordering
+  - [x] 17.4 Write property test for OCR result ordering
     - **Property 9: OCR results are returned and displayed in ascending page order with failure indicators**
     - **Validates: Requirements 4.7**
     - Backend ordering and failed-page flags; the view half is the example component test of task 18.4.
     - _Depends on: 17.1, Phase gate: 10_
-  - [~] 17.5 Implement ordered document deletion and `DELETE /api/documents/{id}`
+  - [x] 17.5 Implement ordered document deletion and `DELETE /api/documents/{id}`
     - `document_service.delete_document`: under the `DeletionRegistry` lock and a `BEGIN IMMEDIATE` read, return 409 `CONFLICT` with nothing modified when the status is PROCESSING and 404 when absent. Otherwise delete vectors first, then files under `uploads`, `processed` and `extracted`, then the database row last (cascade removes every child and the FTS rows through triggers). A failure returns `DELETE_PARTIAL_FAILURE` naming each failed part, keeps the row and allows a repeat. A queued job is removed by the cascade.
     - Tests (integration and API): success then 404 on GET and absence from the list; each part failing in turn; the retry succeeds; PROCESSING gives 409 and changes nothing.
     - _Requirements: 2.5, 2.6, 2.7, 2.8, 23.5_
     - _Depends on: 12.2, 16.4, 17.1, Phase gate: 10_
-  - [~] 17.6 Write property test for the delete invariant
+  - [x] 17.6 Write property test for the delete invariant
     - **Property 5: Deleting a document leaves no trace of it and no effect on others (invariant)**
     - **Validates: Requirements 2.6, 2.7, 20.9**
     - Discover tables with `inspect(engine).get_table_names()`, select every table with a `document_id` column, seed two documents in each plus chunks, FTS rows, fake vectors and files, delete one, and assert zero rows, FTS entries, vectors and files for it and byte-identical data for the other. A second assertion fails if such a table lacks `ON DELETE CASCADE`. Tasks 37.4 and 44.1 re-run it after the FTS and chat tables exist.
     - _Depends on: 17.5, Phase gate: 10_
-  - [~] 17.7 Write property test for deleting a PROCESSING document
+  - [x] 17.7 Write property test for deleting a PROCESSING document
     - **Property 46: Deleting a PROCESSING document is rejected and changes nothing**
     - **Validates: Requirements 23.5, 2.6**
     - Include the race: a delete that wins before the worker claims a queued job makes the worker skip it without writes.
     - _Depends on: 17.5, Phase gate: 10_
-  - [~] 17.8 Implement `GET /api/dashboard/stats`
+  - [x] 17.8 Implement `GET /api/dashboard/stats`
     - `routes_dashboard.py` returns counts for all six statuses (zero-filled), per document type (including unclassified and none, zero-filled) and the number awaiting review (NEEDS_REVIEW). NEEDS_REVIEW is not counted as an error.
     - Tests (API): an empty database gives all zeros; mixed data.
     - _Requirements: 12.4, 12.7_
     - _Depends on: Phase gate: 10_
-  - [~] 17.9 Write property test for dashboard counts
+  - [x] 17.9 Write property test for dashboard counts
     - **Property 25: Dashboard counts are a correct, complete tally**
     - **Validates: Requirements 12.4, 12.7**
     - _Depends on: 17.8, Phase gate: 10_
-  - [~] 17.10 Implement `GET /api/documents/{id}/pages/{page}/image`
+  - [x] 17.10 Implement `GET /api/documents/{id}/pages/{page}/image`
     - Add the route with the optional query parameter `variant` (`display` by default, or `ocr`; `display` is also accepted explicitly). It returns the Display_Image by default and the OCR_Input_Image for `?variant=ocr`, resolved through `PageImageStore` (task 13.4) from the database record and `resolve_under_data_dir` only, never from user input. 404 with a message naming the missing item when the Document does not exist, the page is outside the Document's pages, or the requested file was not produced (for example the page failed preprocessing); 422 identifying `variant` as invalid for any other value. When `docs/spikes/display-copy.md` decided "not needed", `resolve("display")` falls back to the OCR image and the contract is unchanged. The route requires `require_auth`; the Frontend fetches it as a blob (task 18.1).
     - Tests (API and validation): default returns the display file, `variant=display` the same, `variant=ocr` the OCR file, `variant=other` gives 422 naming `variant`; 404 for an unknown Document, page 0, a page beyond the last page and a failed page; `..` and encoded separators never read outside `DATA_DIR/processed`; 401 without a token when one is configured.
     - _Requirements: 3.8, 3.9, 12.9, 22.1, 22.3_
     - _Depends on: 1.10, 13.4, 17.5, Phase gate: 10_
-  - [~] 17.11 Write property test for page images and the original upload
+  - [x] 17.11 Write property test for page images and the original upload
     - **Property 56: Page images keep the original unchanged and the display copy is never binarized**
     - **Validates: Requirements 3.3, 3.7, 3.8, 3.9, 3.10**
     - For any uploaded PDF or image and any page: the original in `data/uploads` is byte-for-byte unchanged after preprocessing; the OCR-input and display images exist only as `data/processed/<doc_id>/<page>_ocr.png` and `<page>_display.png`; the display image has more than two distinct gray levels whenever the rendered page does while the OCR image is binarized; the endpoint returns display by default and with `?variant=display`, the OCR image with `?variant=ocr`, a validation error naming `variant` for other values and 404 naming the missing item. If the display-copy spike chose a single image, the property asserts the fallback recorded there.
     - _Depends on: 17.10, Phase gate: 10_
 
-- [ ] 18. Frontend: documents, details and dashboard counts
-  - [~] 18.1 Add document, job, retry, page-image and stats functions to `api.ts`
+- [x] 18. Frontend: documents, details and dashboard counts
+  - [x] 18.1 Add document, job, retry, page-image and stats functions to `api.ts`
     - `uploadDocument` (multipart), `listDocuments`, `getDocument(id, {includeBoxes})`, `deleteDocument` (409 surfaced as `ApiError`), `triggerOcr`, `retryDocument` (POST `/retry`, returns `JobAccepted`), `getJob`, `listDocumentJobs`, `getDashboardStats`, and `fetchPageImage(id, page, {variant})` that fetches `GET /api/documents/{id}/pages/{page}/image` as a blob with the bearer header and returns an object URL (display by default, `variant: 'ocr'` adds `?variant=ocr`). Matching types (`DocumentRecord` with `failed_stage`, `last_error`, `review_reason`, `escalated`, `index_status`; `JobAccepted`; `JobStatus`).
     - Tests (mocked fetch): path, method and error mapping per call, the 202 body, 409 for retry, 429 for upload, the image request carries the bearer header and the `variant` query only when requested, an object URL is returned.
     - _Requirements: 12.2, 12.9, 4.8, 23.8, 3.8_
     - _Depends on: Phase gate: 10_
-  - [~] 18.2 Implement the `usePolling` hook
+  - [x] 18.2 Implement the `usePolling` hook
     - Poll `getDocument` every `getPollIntervalMs()` (task 8.1: `VITE_POLL_INTERVAL_MS`, default 2000 ms; no literal interval in the hook) while the status is PENDING or PROCESSING; stop for COMPLETED, FAILED, NEEDS_REVIEW and APPROVED and on unmount. Expose the latest document with its `jobs`. Resuming after a Retry or extract trigger starts the hook again.
     - Tests (fake timers): the default interval is 2000 ms and an overridden interval is used; starts for PENDING and PROCESSING, stops for each of the other four statuses, stops on unmount, continues after one failed poll.
     - _Requirements: 12.8, 24.1, 24.4_
     - _Depends on: 18.1, Phase gate: 10_
-  - [~] 18.3 Implement the Documents page
+  - [x] 18.3 Implement the Documents page
     - `UploadDropzone` (client-side extension hint), `DocumentTable`, `StatusBadge` for all six statuses, delete with confirmation and a clear message for 409, a duplicate notice, rejection messages by error code (type, size with the limit, pages with the limit and count found, encrypted, corrupt, insufficient resources, and for 429 queue full naming `MAX_QUEUED_JOBS` with a retry-later hint), and list polling at `getPollIntervalMs()` only while any visible document is PENDING or PROCESSING.
     - Tests: upload success, duplicate notice, each rejection message including 429, delete confirm, 409 message, error banner with retry.
     - _Requirements: 1.2, 1.3, 1.4, 1.6, 1.9, 1.10, 1.12, 2.1, 12.5, 12.6, 12.8_
     - _Depends on: 18.1, 18.2, Phase gate: 10_
-  - [~] 18.4 Implement `DocumentDetails` with failure, review-reason, Retry and page-image display
+  - [x] 18.4 Implement `DocumentDetails` with failure, review-reason, Retry and page-image display
     - `OcrPageViewer` shows each page's text in ascending page order with a failure indicator and reason for failed pages, and the page's Display_Image fetched through `fetchPageImage` and shown from the object URL (never a Backend URL in an `img src`; the URL is revoked on unmount). `JobStatusPanel` shows `failed_stage`, `last_error` and the job status for FAILED documents and `review_reason` with the job status for NEEDS_REVIEW documents, the review reason styled as information and not as an error (Req 12.11), plus the job list from `listDocumentJobs`. While the status is FAILED a Retry control calls `retryDocument` and resumes polling (Req 12.10); a 409 shows the backend message. A "Run OCR again" button calls `triggerOcr`, starts polling and shows a message on 409.
     - Tests: ascending order with scrambled input; failed-page indicator; `failed_stage` and `last_error` for FAILED; `review_reason` as information (no error styling) for NEEDS_REVIEW; the Retry control only for FAILED, calling `retryDocument` then polling; 409 message; the image is fetched through `api.ts` only; polling stops on a terminal status; the rerun button.
     - _Requirements: 4.7, 4.8, 12.8, 12.9, 12.10, 12.11, 18.4_
     - _Depends on: 18.1, 18.2, Phase gate: 10_
-  - [~] 18.5 Add Dashboard count tiles
+  - [x] 18.5 Add Dashboard count tiles
     - Show counts per status (all six), per type and awaiting review from `getDashboardStats`, `0` for empty categories and an empty-state message when no documents exist.
     - Tests: zero-count state with message, populated state.
     - _Requirements: 12.4, 12.7_
     - _Depends on: 18.1, Phase gate: 10_
 
-- [ ] 19. Phase 2 documentation and traceability
-  - [~] 19.1 Write the initial `docs/database.md`
+- [x] 19. Phase 2 documentation and traceability
+  - [x] 19.1 Write the initial `docs/database.md`
     - ERD, the six Blueprint tables, additions (`processing_jobs`, `audit_log`, new `documents` columns), constraints, relative `file_path`, cascade and deletion order. Add the file to the docs test list.
     - _Requirements: 16.4_
     - _Depends on: Phase gate: 10_
-  - [~] 19.2 Write the initial `docs/api.md`
+  - [x] 19.2 Write the initial `docs/api.md`
     - Upload (including the 429 `QUEUE_FULL` and 503 `INSUFFICIENT_RESOURCES` bodies), list, detail, delete (409 while PROCESSING), `ocr`, `retry` (202, 404, 409 naming the status), jobs, the page image endpoint with `?variant=ocr`, dashboard stats, health, the error envelope and codes, the Req 24 settings table with defaults, and the Phase 2 recovery scenarios, with PowerShell examples (`Invoke-RestMethod`, `curl.exe -F`) and the bearer-token header. Add the file to the docs test list.
     - _Requirements: 16.4_
     - _Depends on: 15.6, 16.10, 16.18, 17.1, 17.5, 17.8, 17.10, 19.1, Phase gate: 10_
-  - [~] 19.3 Update the traceability matrix and spike results for Phase 2
+  - [x] 19.3 Update the traceability matrix and spike results for Phase 2
     - Fill the `docs/traceability.md` rows owned by Phase 2 and run `.\.venv\Scripts\python.exe scripts\check_traceability.py --phase 2`. Update `docs/spikes/README.md` with the Phase 2 spike outcomes as applied (pypdfium2 license row, encrypted-PDF rule, connectivity setting, display-copy decision) and list the open decisions for the user.
     - _Requirements: 20.13, 20.15, 20.16_
     - _Depends on: 11.3, 11.4, 11.5, 12.4, 13.5, 13.6, 14.4, 15.2, 15.7, 15.8, 15.9, 15.10, 15.11, 16.3, 16.11, 16.13, 16.14, 16.15, 16.19, 17.2, 17.3, 17.4, 17.6, 17.7, 17.9, 17.11, 18.3, 18.4, 18.5, 19.2, Phase gate: 10_
 
-- [~] 20. Checkpoint - Phase 2 complete (upload, preprocessing, OCR, jobs, Retry, startup sweep, settings)
+- [-] 20. Checkpoint - Phase 2 complete (upload, preprocessing, OCR, jobs, Retry, startup sweep, settings)
   - Stop and ask the user for approval. Run the full backend and frontend suites (all exit 0, zero failed, zero skipped), including the Phase 2 recovery scenario tests (task 16.19) and the settings tests (tasks 4.1, 4.6, 8.1). Run `check_traceability.py --phase 2` and confirm the Phase 2 spike results are recorded.
   - Present the results and record `Checkpoint 20: APPROVED <date>` or the requested changes in `docs/decisions.md`. No Phase 3 task may start until this is recorded.
   - Ensure all tests pass, ask the user if questions arise.

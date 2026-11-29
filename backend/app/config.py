@@ -80,7 +80,7 @@ class Settings(BaseSettings):
     OLLAMA_THINK: bool | None = False
     OCR_ENGINE: str = "paddleocr"
     OCR_LANG: str = "en"
-    OCR_ISOLATE_PROCESS: bool = False
+    OCR_ISOLATE_PROCESS: bool = True
 
     # --- access and exposure ---
     API_AUTH_TOKEN: SecretStr | None = None

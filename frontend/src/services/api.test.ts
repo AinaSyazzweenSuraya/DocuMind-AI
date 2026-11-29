@@ -1,6 +1,21 @@
 import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { API_TOKEN_KEY, fetchBlob, getHealth, http } from './api'
+import {
+  API_TOKEN_KEY,
+  deleteDocument,
+  fetchBlob,
+  fetchPageImage,
+  getDashboardStats,
+  getDocument,
+  getHealth,
+  getJob,
+  http,
+  listDocumentJobs,
+  listDocuments,
+  retryDocument,
+  triggerOcr,
+  uploadDocument,
+} from './api'
 import { ApiError } from './types'
 
 type Handler = (config: InternalAxiosRequestConfig) => Promise<AxiosResponse>
@@ -111,5 +126,72 @@ describe('api service', () => {
     const body = new Blob([JSON.stringify({ error: { code: 'NOT_FOUND', message: 'No page' } })])
     useAdapter(respond(404, body))
     expect(await fetchBlob('/x').catch((e) => e)).toMatchObject({ code: 'NOT_FOUND', status: 404 })
+  })
+})
+
+describe('document, job and stats calls', () => {
+  const ACCEPTED = { job_id: 'j1', status: 'PENDING', job_status: 'queued' }
+
+  it('uses the right method and path per call', async () => {
+    useAdapter(respond(200, []))
+    await listDocuments()
+    await getDocument('d1')
+    await getDocument('d1', { includeBoxes: true })
+    await deleteDocument('d1')
+    await getJob('j1')
+    await listDocumentJobs('d1')
+    await getDashboardStats()
+    const calls = seen.map((c) => [c.method, c.url])
+    expect(calls).toEqual([
+      ['get', '/api/documents'],
+      ['get', '/api/documents/d1'],
+      ['get', '/api/documents/d1'],
+      ['delete', '/api/documents/d1'],
+      ['get', '/api/jobs/j1'],
+      ['get', '/api/documents/d1/jobs'],
+      ['get', '/api/dashboard/stats'],
+    ])
+    expect(seen[1].params).toBeUndefined()
+    expect(seen[2].params).toEqual({ include_boxes: true })
+  })
+
+  it('uploads multipart and returns the 202 body for ocr and retry', async () => {
+    useAdapter(respond(201, { id: 'd1', duplicate: false }))
+    await expect(uploadDocument(new File(['x'], 'a.pdf'))).resolves.toMatchObject({ id: 'd1' })
+    expect(seen[0].method).toBe('post')
+    expect(seen[0].url).toBe('/api/documents/upload')
+    expect(seen[0].data).toBeInstanceOf(FormData)
+
+    useAdapter(respond(202, ACCEPTED))
+    await expect(triggerOcr('d1')).resolves.toEqual(ACCEPTED)
+    await expect(retryDocument('d1')).resolves.toEqual(ACCEPTED)
+    expect(seen.slice(1).map((c) => [c.method, c.url])).toEqual([
+      ['post', '/api/documents/d1/ocr'],
+      ['post', '/api/documents/d1/retry'],
+    ])
+  })
+
+  it('maps 409 for retry and delete, and 429 for upload', async () => {
+    useAdapter(respond(409, { error: { code: 'CONFLICT', message: 'Status is COMPLETED' } }))
+    expect(await retryDocument('d1').catch((e) => e)).toMatchObject({ status: 409, message: 'Status is COMPLETED' })
+    expect(await deleteDocument('d1').catch((e) => e)).toMatchObject({ status: 409 })
+
+    useAdapter(respond(429, { error: { code: 'QUEUE_FULL', message: 'Queue full (MAX_QUEUED_JOBS=5)' } }))
+    expect(await uploadDocument(new File(['x'], 'a.pdf')).catch((e) => e)).toMatchObject({
+      code: 'QUEUE_FULL',
+      status: 429,
+    })
+  })
+
+  it('fetchPageImage sends the bearer header, adds variant only when requested, returns an object URL', async () => {
+    sessionStorage.setItem(API_TOKEN_KEY, 'tok')
+    useAdapter(respond(200, new Blob(['img'])))
+    ;(URL as unknown as { createObjectURL: unknown }).createObjectURL = vi.fn(() => 'blob:page')
+    await expect(fetchPageImage('d1', 2)).resolves.toBe('blob:page')
+    await fetchPageImage('d1', 2, { variant: 'ocr' })
+    expect(seen[0].url).toBe('/api/documents/d1/pages/2/image')
+    expect(seen[1].url).toBe('/api/documents/d1/pages/2/image?variant=ocr')
+    expect(seen[0].headers.get('Authorization')).toBe('Bearer tok')
+    expect(seen[0].responseType).toBe('blob')
   })
 })

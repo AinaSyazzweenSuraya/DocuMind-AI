@@ -17,7 +17,6 @@ describe('App routing', () => {
   const pages: [string, string][] = [
     ['/', 'Dashboard'],
     ['/documents', 'Documents'],
-    ['/documents/42', 'Document Details'],
     ['/review', 'Review Center'],
     ['/chat', 'Chat'],
   ]
@@ -29,6 +28,12 @@ describe('App routing', () => {
       expect(within(nav).getByRole('link', { name })).toBeInTheDocument()
     }
     expect(screen.getByRole('heading', { level: 1, name: title })).toBeInTheDocument()
+  })
+
+  it('renders the document details page (loading state) at /documents/42', () => {
+    renderAt('/documents/42')
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent('Loading document')
   })
 
   it('redirects unknown routes to the dashboard', () => {

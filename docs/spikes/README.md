@@ -56,3 +56,25 @@ These are evidence only and are not part of the application.
 ## Throwaway virtual environments
 
 `backend/.venv-spike*` are git-ignored. They can be deleted after Phase 1.
+
+## Phase 2 outcomes (task 19.3)
+Phase 1 spike decisions were applied as follows. No Phase 1 decision changed.
+| Spike | Applied in Phase 2 |
+|---|---|
+| pypdfium2 license (OI-48, D-PDFIUM-LICENSE) | pypdfium2 5.15.2 is pinned in `backend/requirements.txt` and recorded in `docs/licenses.md` (`Apache-2.0 OR BSD-3-Clause`). `test_cost_license_policy.py` and `test_dependency_register.py` check it. |
+| Encrypted-PDF rule (OI-50, D-PDF-ERR) | `classify_pdfium_error` matches `err_code == 4` as encrypted and anything else as corrupt, never message text. PDFs are opened with no password. Tests: `tests/unit/test_pdf_inspection.py`, `tests/unit/test_upload_validation.py::test_encrypted_and_corrupt_pdfs`. |
+| PaddleOCR connectivity setting (OI-49, D-PADDLE-OFFLINE) | `PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True` is set before paddleocr is imported (`test_env_example_and_offline.py::test_paddle_flag_equals_spike_record`). |
+| Display copy (OI-51, D-DISPLAY) | The preprocessor writes `<page>_ocr.png` (binarized) and `<page>_display.png` (contrast and deskew only). Tests: `test_preprocessing_steps.py`, `test_page_processing.py`, `test_page_images_property.py`. |
+| PaddleOCR live run | The live test `tests/live/test_paddle_ocr_live.py` passed in `backend\.venv` with paddlepaddle 3.3.1 and paddleocr 3.7.0. It is marked `live` and deselected by default. |
+| `OCR_ISOLATE_PROCESS` | The default is now `true` per D-PADDLE (D-PHASE2-DEPS), so OCR runs in an isolated process and the 30 s per-page limit is enforced by terminating it. |
+| pypdfium2 and faulthandler | pypdfium2 prints an access-violation trace at import under pytest's faulthandler. It is harmless. `backend/pytest.ini` has `-p no:faulthandler` in `addopts` (D-FAULTHANDLER), alongside `-m "not live"`. |
+## Traceability after Phase 2
+- All rows owned by Phase 2 and all Phase 1 rows marked `deferred: phase 2` have real test ids. `check_traceability.py --phase 2` exits 0.
+- Rows whose behaviour arrives later are deferred to the phase that implements it: 5.4, 5.5, 5.7, 6.3, 6.7 and 14.4 to phase 3; 7.6 and 14.3 to phase 4; 9.8, 14.13 and 23.14 to phase 5; 14.1 to phase 7; 21.6 to phase 8 (manual measurement, task 59.1). Where Phase 2 already tests part of the behaviour (for example `decide_escalation`), those ids are listed on the deferred row.
+## Open decisions for the user (checkpoint 20)
+| # | Decision | Value | State |
+|---|---|---|---|
+| 1 | `OCR_ISOLATE_PROCESS` default | `true` (D-PADDLE) | Approved earlier, confirm |
+| 2 | `-p no:faulthandler` in `pytest.ini` | D-FAULTHANDLER | Approve |
+| 3 | Phase 2 rows deferred to later phases | See the list above | Approve |
+| 4 | D-26b Docker Desktop eligibility and `docker-smoke.md` | Still open, only needed when Docker is used (task 56.6) | Pending |

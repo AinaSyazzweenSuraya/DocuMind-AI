@@ -1,0 +1,279 @@
+# DocuMind AI API (Phase 2)
+
+This file documents the endpoints implemented in `backend/app/api/routes_*.py`. Later phases append their endpoints (review, chat, search, and so on). Interactive docs are served at `http://127.0.0.1:8000/docs`, and the schema at `/openapi.json`.
+
+Base URL in the examples: `http://127.0.0.1:8000`. Run them in PowerShell. Use `curl.exe` (not the `curl` alias) for multipart uploads and `Invoke-RestMethod` for JSON.
+
+## Authentication
+
+- If `API_AUTH_TOKEN` is empty, no authentication is enforced.
+- If `API_AUTH_TOKEN` is set (required when `REMOTE_MODE=true`), every endpoint except `GET /api/health` needs the header `Authorization: Bearer <token>`. The rule applies to every client address; there is no loopback exemption, and forwarded headers are ignored.
+- A missing, malformed or wrong token gives `401 AUTH_REQUIRED` with the header `WWW-Authenticate: Bearer`. The three cases are indistinguishable.
+
+```powershell
+$h = @{ Authorization = "Bearer $env:DOCUMIND_TOKEN" }
+Invoke-RestMethod -Headers $h http://127.0.0.1:8000/api/documents
+curl.exe -H "Authorization: Bearer $env:DOCUMIND_TOKEN" http://127.0.0.1:8000/api/documents
+```
+
+## Error envelope
+
+Every error response, including unhandled exceptions, has this shape:
+
+```json
+{ "error": { "code": "QUEUE_FULL", "message": "...", "fields": { "variant": "..." } } }
+```
+
+`fields` appears only for validation errors (field name to message). Unhandled errors return `INTERNAL_ERROR` with a fixed message and no stack trace or file path.
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `VALIDATION_ERROR` | 422 | Invalid field or parameter. Also used for 405 and other 4xx without a specific code. |
+| `NOT_FOUND` | 404 | Document, job or page not found. |
+| `UNSUPPORTED_FILE_TYPE` | 400 | Not a PDF, JPEG or PNG (extension and content are both checked). |
+| `EMPTY_FILE` | 400 | The upload is empty or the `file` part is missing. |
+| `FILE_TOO_LARGE` | 413 | Larger than `MAX_UPLOAD_MB`. |
+| `PDF_TOO_MANY_PAGES` | 422 | More than `MAX_PDF_PAGES` pages. |
+| `PDF_ENCRYPTED` | 422 | Password-protected PDF. |
+| `PDF_CORRUPT` | 422 | Corrupt PDF or unreadable page count. |
+| `QUEUE_FULL` | 429 | `MAX_QUEUED_JOBS` jobs are already queued. |
+| `INSUFFICIENT_RESOURCES` | 503 | Free disk or total RAM is below `MIN_FREE_DISK_GB` or `MIN_TOTAL_RAM_GB`. |
+| `CONFLICT` | 409 | The document status does not allow the operation. The message names the current status. |
+| `DOCUMENT_NOT_ELIGIBLE` | 422 | Document not eligible for the operation (later phases). |
+| `AUTH_REQUIRED` | 401 | Bearer token missing or wrong. |
+| `DELETE_PARTIAL_FAILURE` | 500 | Part of a delete failed. The document is kept; repeat the delete. |
+| `UPSTREAM_UNAVAILABLE`, `LLM_UNAVAILABLE` | 502 | Upstream or model unavailable (later phases). |
+| `SEARCH_UNAVAILABLE` | 503 | Search unavailable (later phases). |
+| `INTERNAL_ERROR` | 500 | Unexpected error. |
+
+The upload gates run in this order, before any byte is read: resources (503), then queue (429), then file validation (400, 413, 422).
+
+## Health
+
+`GET /api/health` (public, no token). Always returns 200 with the state of each dependency. Each probe has a timeout of `HEALTH_PROBE_TIMEOUT_S`, and the whole call is capped at 5 s.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/health
+```
+
+```json
+{ "status": "degraded",
+  "services": { "backend": "available", "database": "available", "ollama": "unavailable", "vector_store": "unavailable" } }
+```
+
+`status` is `healthy` only when all four services are `available`. Until the Ollama and vector store probes are wired in later phases, those two report `unavailable`, so `degraded` is expected in Phase 2.
+
+## Documents
+
+Statuses: `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`, `NEEDS_REVIEW`, `APPROVED`. Types: `invoice`, `receipt`, `contract`, `unclassified`.
+
+### Upload: `POST /api/documents/upload`
+
+Multipart form with one `file` part (PDF, JPEG or PNG).
+
+```powershell
+curl.exe -F "file=@sample.pdf" http://127.0.0.1:8000/api/documents/upload
+```
+
+| Status | When |
+|---|---|
+| 201 | New document stored, status `PENDING`, preprocessing job queued. |
+| 200 | Duplicate (same SHA-256). The existing document is returned and no job is queued. |
+| 400 | `UNSUPPORTED_FILE_TYPE`, `EMPTY_FILE` |
+| 413 | `FILE_TOO_LARGE` |
+| 422 | `PDF_TOO_MANY_PAGES`, `PDF_ENCRYPTED`, `PDF_CORRUPT` |
+| 429 | `QUEUE_FULL` |
+| 503 | `INSUFFICIENT_RESOURCES` |
+
+201 body (`DocumentRecord` plus `duplicate`):
+
+```json
+{ "id": "…", "original_filename": "sample.pdf", "mime_type": "application/pdf", "file_size": 12345,
+  "page_count": 2, "status": "PENDING", "document_type": null, "classification_confidence": null,
+  "failed_stage": null, "last_error": null, "review_reason": null, "escalated": false,
+  "index_status": "not_indexed", "uploaded_at": "…", "updated_at": "…", "duplicate": false }
+```
+
+429 and 503 bodies:
+
+```json
+{ "error": { "code": "QUEUE_FULL", "message": "The processing queue is full (MAX_QUEUED_JOBS reached). Please retry later." } }
+{ "error": { "code": "INSUFFICIENT_RESOURCES", "message": "Insufficient system resources." } }
+```
+
+The 503 message can be more specific than the default text. Match on `code`, not on `message`.
+
+### List: `GET /api/documents`
+
+Returns a JSON array of `DocumentRecord`, newest upload first.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/documents | Format-Table id, original_filename, status
+```
+
+### Detail: `GET /api/documents/{document_id}`
+
+Query parameter `include_boxes` (default `false`). When `true`, each entry of `ocr_results` gains `bounding_boxes`. 404 `NOT_FOUND` for an unknown id.
+
+```powershell
+Invoke-RestMethod "http://127.0.0.1:8000/api/documents/$id?include_boxes=true"
+```
+
+The body is a `DocumentRecord` plus:
+
+- `jobs`: list of job records (see Jobs), newest first.
+- `ocr_results`: per page `{page_number, status ("completed"|"failed"), text, confidence, error, ocr_engine, processing_time_ms}`. `confidence` is currently `null`.
+- `extraction`: latest extraction record or `null`.
+- `validation_results`: list of `{validation_rule, result, details}`.
+- `review`: latest review record or `null`.
+
+### Delete: `DELETE /api/documents/{document_id}`
+
+Removes vectors, files, then the database row, in that order.
+
+| Status | When |
+|---|---|
+| 204 | Deleted, no body. |
+| 404 | `NOT_FOUND` |
+| 409 | `CONFLICT`: the document is `PROCESSING`. |
+| 500 | `DELETE_PARTIAL_FAILURE`: the document is kept. Repeat the request. |
+
+```powershell
+Invoke-RestMethod -Method Delete "http://127.0.0.1:8000/api/documents/$id"
+```
+
+### OCR: `POST /api/documents/{document_id}/ocr`
+
+Re-runs the pipeline from preprocessing. The status moves to `PROCESSING` and one job is queued, in one transaction.
+
+| Status | When |
+|---|---|
+| 202 | `{"job_id": "…", "status": "PROCESSING", "job_status": "queued"}` |
+| 404 | `NOT_FOUND` |
+| 409 | `CONFLICT`: the current status cannot move to `PROCESSING` (for example, already `PROCESSING`), or the document already has an active job. |
+
+```powershell
+Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/documents/$id/ocr"
+```
+
+### Retry: `POST /api/documents/{document_id}/retry`
+
+Resumes a `FAILED` document at its recorded `failed_stage`. Earlier stages are not run again. It is not subject to the queue limit.
+
+| Status | When |
+|---|---|
+| 202 | `{"job_id": "…", "status": "PROCESSING", "job_status": "queued"}` |
+| 404 | `NOT_FOUND` |
+| 409 | `CONFLICT`. The message names the current status, for example "Cannot retry: the document status is COMPLETED, only FAILED documents can be retried." Also returned when no failed stage is recorded or another request won the race. |
+
+```powershell
+Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/documents/$id/retry"
+```
+
+### Page image: `GET /api/documents/{document_id}/pages/{page}/image`
+
+Returns `image/png`. `page` is 1-based. `variant` is `display` (default) or `ocr`.
+
+| Status | When |
+|---|---|
+| 200 | PNG file. |
+| 404 | Unknown document, page out of range, or the image was not produced yet. |
+| 422 | `VALIDATION_ERROR` with `fields.variant`, when `variant` is neither `display` nor `ocr`. |
+
+```powershell
+curl.exe -o page1.png "http://127.0.0.1:8000/api/documents/$id/pages/1/image"
+curl.exe -o page1_ocr.png "http://127.0.0.1:8000/api/documents/$id/pages/1/image?variant=ocr"
+```
+
+## Jobs
+
+Job record (`JobRecord`):
+
+```json
+{ "id": "…", "job_id": "…", "document_id": "…", "job_type": "…", "start_stage": "preprocessing",
+  "current_stage": "ocr", "status": "running", "stage_progress": { "ocr": { "status": "running", "attempts": 1, "pages_done": 1, "pages_total": 2 } },
+  "attempt": 1, "error": null, "created_at": "…", "started_at": "…", "heartbeat_at": "…", "deadline_at": "…", "finished_at": null }
+```
+
+`job_status` values: `queued`, `running`, and the terminal states. `job_id` equals `id`. `error` is set when the job failed. Stages: `preprocessing`, `ocr`, `indexing`, `classification`, `extraction`, `validation`.
+
+- `GET /api/documents/{document_id}/jobs`: array of job records for the document. 404 for an unknown document.
+- `GET /api/jobs/{job_id}`: one job record. 404 `NOT_FOUND` for an unknown job.
+
+```powershell
+Invoke-RestMethod "http://127.0.0.1:8000/api/documents/$id/jobs"
+Invoke-RestMethod "http://127.0.0.1:8000/api/jobs/$jobId"
+```
+
+Poll `GET /api/jobs/{job_id}` or the document `status` until it leaves `PENDING` and `PROCESSING`.
+
+## Dashboard stats
+
+`GET /api/dashboard/stats` returns counts. Every status and type key is always present, and documents not yet classified are counted under `none`.
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/api/dashboard/stats
+```
+
+```json
+{ "by_status": { "PENDING": 0, "PROCESSING": 1, "COMPLETED": 0, "FAILED": 0, "NEEDS_REVIEW": 0, "APPROVED": 0 },
+  "by_type": { "invoice": 0, "receipt": 0, "contract": 0, "unclassified": 0, "none": 1 },
+  "awaiting_review": 0 }
+```
+
+`awaiting_review` equals `by_status.NEEDS_REVIEW`.
+
+## Settings (Req 24)
+
+Set in `backend/.env` (template: `backend/.env.example`). An invalid or missing required value stops startup with one line per problem naming the variable.
+
+| Variable | Default | Notes |
+|---|---|---|
+| `DATABASE_URL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `EMBEDDING_MODEL`, `CORS_ALLOWED_ORIGINS` | none | Required. CORS origins must be explicit; `*` is rejected. |
+| `DATA_DIR` | `./data` | Uploads, processed pages, extracted JSON. |
+| `QDRANT_URL` / `QDRANT_LOCAL_PATH` | unset | Set exactly one. |
+| `QDRANT_COLLECTION` | `documind_chunks` | |
+| `MAX_UPLOAD_MB` | 25 | Larger uploads give 413. |
+| `MAX_PDF_PAGES` | 100 | |
+| `MIN_FREE_DISK_GB` | 5 | Upload gate. |
+| `MIN_TOTAL_RAM_GB` | 8 | Upload gate (16 GB recommended). |
+| `MAX_QUEUED_JOBS` | 20 | Upload gate, 429 `QUEUE_FULL`. |
+| `MAX_CONCURRENT_JOBS` | 1 | Worker pool size. |
+| `OCR_MAX_SIDE_PX` | 2600 | |
+| `CHUNK_MAX_CHARS` | 500 | |
+| `CHAT_TIMEOUT_S` | 60 | |
+| `CONFIDENCE_THRESHOLD` | 0.80 | Range 0 to 1. |
+| `REMOTE_MODE` | false | `true` requires `API_AUTH_TOKEN`. |
+| `OCR_PAGE_TIMEOUT_S` | 30 | |
+| `CLASSIFY_TIMEOUT_S` | 60 | |
+| `EXTRACT_TIMEOUT_S` | 120 | |
+| `INDEX_TIMEOUT_S` | 120 | |
+| `JOB_BUDGET_S` | 600 | Per-job time budget. |
+| `STAGE_MAX_RETRIES` | 3 | |
+| `STUCK_JOB_S` | 120 | Watchdog threshold. |
+| `VECTOR_TIMEOUT_S` | 5 | |
+| `HEALTH_PROBE_TIMEOUT_S` | 2 | |
+| `SQLITE_BUSY_TIMEOUT_MS` | 5000 | |
+| `OLLAMA_NUM_CTX` | 4096 | |
+| `OLLAMA_KEEP_ALIVE` | 30m | |
+| `OLLAMA_THINK` | false | |
+| `OCR_ENGINE` | paddleocr | |
+| `OCR_LANG` | en | |
+| `OCR_ISOLATE_PROCESS` | true | Runs OCR in a subprocess so a timeout can stop it. |
+| `API_AUTH_TOKEN` | empty | Secret. Never logged or printed. |
+| `OFFLINE_MODE` | true | |
+| `LOG_LEVEL` | INFO | |
+
+## Phase 2 recovery scenarios
+
+| Situation | What happens | What to do |
+|---|---|---|
+| Backend stopped or crashed while a document was `PROCESSING` | At the next startup the sweep fails the running job with "Interrupted by backend restart" and moves the document to `FAILED` with `failed_stage` set. Queued jobs of `PENDING` documents are queued again. | `POST /api/documents/{id}/retry`. |
+| A stage fails (OCR error or timeout, preprocessing error) | The document becomes `FAILED`, with `failed_stage` and `last_error`. | Fix the cause, then `POST /api/documents/{id}/retry`. It resumes at the failed stage. |
+| A job stops reporting progress for more than `STUCK_JOB_S` | The watchdog fails the job and the document. A worker thread that never returns keeps its pool slot until restart. | Retry; restart the backend if the slot stays blocked. |
+| Queue full | Upload returns 429 `QUEUE_FULL`. | Wait for jobs to finish, then upload again. Retry is not blocked by the queue limit. |
+| Low disk or RAM | Upload returns 503 `INSUFFICIENT_RESOURCES`. | Free disk or memory, or lower the `MIN_*` settings. |
+| Delete returns 409 | The document is `PROCESSING`. | Wait for the job to end, then delete again. |
+| Delete returns 500 `DELETE_PARTIAL_FAILURE` | Some parts could not be removed and the row was kept. | Repeat the delete. |
+| Encrypted or corrupt PDF | Upload returns 422 and nothing is stored. | Upload an unprotected, readable copy. |
+| Retry returns 409 | The message names the current status. Only `FAILED` documents can be retried. | Check the status with `GET /api/documents/{id}`. |

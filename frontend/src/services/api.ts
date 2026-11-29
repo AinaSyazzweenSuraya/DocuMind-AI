@@ -1,6 +1,15 @@
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
 import { getApiBaseUrl, getRequestTimeoutMs } from '../config'
-import { ApiError, type HealthStatus } from './types'
+import {
+  ApiError,
+  type DashboardStats,
+  type DocumentDetail,
+  type DocumentRecord,
+  type HealthStatus,
+  type JobAccepted,
+  type JobStatus,
+  type UploadResult,
+} from './types'
 
 export const API_TOKEN_KEY = 'documind.apiToken'
 
@@ -121,4 +130,63 @@ export async function fetchBlob(path: string, options: RequestOptions = {}): Pro
 
 export function getHealth(options: RequestOptions = {}): Promise<HealthStatus> {
   return apiRequest<HealthStatus>({ method: 'GET', url: '/api/health' }, options)
+}
+
+const docUrl = (id: string, suffix = '') => `/api/documents/${encodeURIComponent(id)}${suffix}`
+
+export function uploadDocument(file: File, options: RequestOptions = {}): Promise<UploadResult> {
+  const form = new FormData()
+  form.append('file', file)
+  return apiRequest<UploadResult>({ method: 'POST', url: '/api/documents/upload', data: form }, options)
+}
+
+export function listDocuments(options: RequestOptions = {}): Promise<DocumentRecord[]> {
+  return apiRequest<DocumentRecord[]>({ method: 'GET', url: '/api/documents' }, options)
+}
+
+export function getDocument(
+  id: string,
+  opts: { includeBoxes?: boolean } = {},
+  options: RequestOptions = {},
+): Promise<DocumentDetail> {
+  return apiRequest<DocumentDetail>(
+    { method: 'GET', url: docUrl(id), ...(opts.includeBoxes ? { params: { include_boxes: true } } : {}) },
+    options,
+  )
+}
+
+/** A 409 (document is PROCESSING) is surfaced as an ApiError. */
+export function deleteDocument(id: string, options: RequestOptions = {}): Promise<void> {
+  return apiRequest<void>({ method: 'DELETE', url: docUrl(id) }, options)
+}
+
+export function triggerOcr(id: string, options: RequestOptions = {}): Promise<JobAccepted> {
+  return apiRequest<JobAccepted>({ method: 'POST', url: docUrl(id, '/ocr') }, options)
+}
+
+export function retryDocument(id: string, options: RequestOptions = {}): Promise<JobAccepted> {
+  return apiRequest<JobAccepted>({ method: 'POST', url: docUrl(id, '/retry') }, options)
+}
+
+export function getJob(jobId: string, options: RequestOptions = {}): Promise<JobStatus> {
+  return apiRequest<JobStatus>({ method: 'GET', url: `/api/jobs/${encodeURIComponent(jobId)}` }, options)
+}
+
+export function listDocumentJobs(id: string, options: RequestOptions = {}): Promise<JobStatus[]> {
+  return apiRequest<JobStatus[]>({ method: 'GET', url: docUrl(id, '/jobs') }, options)
+}
+
+export function getDashboardStats(options: RequestOptions = {}): Promise<DashboardStats> {
+  return apiRequest<DashboardStats>({ method: 'GET', url: '/api/dashboard/stats' }, options)
+}
+
+/** Display image by default; variant 'ocr' adds ?variant=ocr. Returns an object URL (caller revokes it). */
+export function fetchPageImage(
+  id: string,
+  page: number,
+  opts: { variant?: 'display' | 'ocr' } = {},
+  options: RequestOptions = {},
+): Promise<string> {
+  const query = opts.variant ? `?variant=${opts.variant}` : ''
+  return fetchBlob(docUrl(id, `/pages/${page}/image${query}`), options)
 }

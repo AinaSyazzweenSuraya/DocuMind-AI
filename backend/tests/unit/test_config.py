@@ -197,7 +197,7 @@ def test_other_defaults(env):
     assert s.DATA_DIR == Path("./data")
     assert s.QDRANT_COLLECTION == "documind_chunks"
     assert (s.OLLAMA_NUM_CTX, s.OLLAMA_KEEP_ALIVE, s.OLLAMA_THINK) == (4096, "30m", False)
-    assert (s.OCR_ENGINE, s.OCR_LANG, s.OCR_ISOLATE_PROCESS) == ("paddleocr", "en", False)
+    assert (s.OCR_ENGINE, s.OCR_LANG, s.OCR_ISOLATE_PROCESS) == ("paddleocr", "en", True)
     assert (s.OFFLINE_MODE, s.LOG_LEVEL, s.API_AUTH_TOKEN) == (True, "INFO", None)
 
 

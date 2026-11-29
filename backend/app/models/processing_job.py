@@ -8,7 +8,7 @@ from sqlalchemy import JSON, CheckConstraint, ForeignKey, Index, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column
 from app.db.session import Base, UTCDateTime
 JOB_TYPES = ("pipeline",)
-START_STAGES = ("preprocessing", "extraction")
+START_STAGES = ("preprocessing", "ocr", "indexing", "classification", "extraction", "validation")
 JOB_STATUSES = ("queued", "running", "succeeded", "failed")
 ACTIVE_JOB_STATUSES = ("queued", "running")
 def _in(column: str, values: tuple[str, ...]) -> str:

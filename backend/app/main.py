@@ -32,6 +32,9 @@ def create_app(settings: Settings | None = None, stages: Any | None = None) -> F
         try:
             yield
         finally:
+            from app.bootstrap import watchdog
+
+            watchdog.shutdown(app)
             engine.dispose()
 
     app = FastAPI(title="DocuMind AI", lifespan=lifespan)

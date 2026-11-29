@@ -30,6 +30,8 @@ REQUIRED_DOCS = [
     "docs/licenses.md",
     "docs/decisions.md",
     "docs/traceability.md",
+    "docs/database.md",
+    "docs/api.md",
     "docs/spikes/README.md",
     *SPIKE_DOCS,
 ]

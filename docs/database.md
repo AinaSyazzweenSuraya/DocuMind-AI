@@ -1,0 +1,223 @@
+# Database
+
+Status: Phase 2 (initial). This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0006` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
+
+## Overview
+
+- Engine: SQLite, file under `DATA_DIR`. Each connection sets `PRAGMA foreign_keys=ON` and `busy_timeout`; file databases also use `PRAGMA journal_mode=WAL` (`backend/app/db/session.py`).
+- The schema is created only by Alembic migrations, never by `create_all`. One migration per change.
+- Primary keys are text identifiers (`id`), except `document_chunks.id`, which is an integer `AUTOINCREMENT` key.
+- Timestamps are stored as text (the `UTCDateTime` type) and are UTC.
+- JSON columns hold JSON text. For columns declared with `none_as_null`, an absent value is SQL `NULL`, not JSON `null`.
+- Not yet present: the FTS5 table and its triggers for `document_chunks`. No migration creates them in Phase 2.
+
+## Migrations
+
+| Revision | Content |
+|---|---|
+| `0001_baseline` | Empty baseline |
+| `0002_documents` | `documents` |
+| `0003_jobs_audit` | `processing_jobs`, `audit_log`, partial unique index `ux_jobs_active` |
+| `0004_ocr_results` | `ocr_results` |
+| `0005_extraction_validation` | `extraction_records`, `validation_results` |
+| `0006_review_chunks` | `review_records`, `document_chunks` |
+
+## ERD
+
+```mermaid
+erDiagram
+    documents ||--o{ ocr_results : "document_id"
+    documents ||--o{ extraction_records : "document_id"
+    documents ||--o{ validation_results : "document_id"
+    documents ||--o{ review_records : "document_id"
+    documents ||--o{ document_chunks : "document_id"
+    documents ||--o{ processing_jobs : "document_id"
+    documents ||--o{ audit_log : "document_id"
+```
+
+Every child table references `documents.id` with `ON DELETE CASCADE`. `audit_log.job_id` is a plain column, not a foreign key.
+
+## Blueprint tables
+
+### documents
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | text | no | Primary key |
+| `original_filename` | text | no | |
+| `file_path` | text | no | Relative to `DATA_DIR` (see below) |
+| `file_hash` | text | no | Unique |
+| `mime_type` | text | no | |
+| `file_size` | integer | no | `> 0` |
+| `page_count` | integer | yes | |
+| `status` | text | no | Default `PENDING` |
+| `document_type` | text | yes | |
+| `classification_confidence` | real | yes | 0 to 1 |
+| `failed_stage` | text | yes | |
+| `last_error` | text | yes | |
+| `review_reason` | text | yes | |
+| `escalated` | integer | no | Default 0; 0 or 1 |
+| `index_status` | text | no | Default `not_indexed` |
+| `uploaded_at` | text (UTC) | no | |
+| `updated_at` | text (UTC) | no | |
+
+Allowed values:
+
+- `status`: `PENDING`, `PROCESSING`, `COMPLETED`, `FAILED`, `NEEDS_REVIEW`, `APPROVED`.
+- `document_type`: `invoice`, `receipt`, `contract`, `unclassified`.
+- `failed_stage`: `preprocessing`, `ocr`, `indexing`, `classification`, `extraction`, `validation`.
+- `review_reason`: `low_confidence`, `unclassified`, `empty_text`, `extraction_invalid`, `validation_failed`.
+- `index_status`: `not_indexed`, `indexed`, `failed`.
+
+Constraints and indexes:
+
+- `ck_documents_failed_consistency`: when `status = 'FAILED'`, `failed_stage` and `last_error` are set and `review_reason` is NULL.
+- `ck_documents_needs_review_consistency`: when `status = 'NEEDS_REVIEW'`, `review_reason` is set and `failed_stage` and `last_error` are NULL.
+- Other CHECK constraints cover `file_size`, each enumerated value above, `classification_confidence` and `escalated`.
+- `ux_documents_file_hash` (unique), `ix_documents_status`, `ix_documents_uploaded_at`.
+
+### ocr_results
+
+One row per document page.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | text | no | Primary key |
+| `document_id` | text | no | FK to `documents.id`, cascade |
+| `extracted_text` | text | no | Default empty string |
+| `page_number` | integer | no | `>= 1`, no upper bound (`MAX_PDF_PAGES` is enforced at upload) |
+| `ocr_engine` | text | no | |
+| `processing_time_ms` | integer | yes | |
+| `bounding_boxes` | JSON | yes | `[{box, text, confidence}]` |
+| `status` | text | no | `completed` or `failed` |
+| `error_details` | text | yes | |
+| `created_at` | text (UTC) | no | |
+
+Constraints: unique `(document_id, page_number)` (`uq_ocr_results_document_page`), index `ix_ocr_results_document_id`.
+
+### extraction_records
+
+One row per extraction attempt. Rows are never updated.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | text | no | Primary key |
+| `document_id` | text | no | FK, cascade |
+| `document_type` | text | no | |
+| `extracted_json` | JSON | yes | NULL when the output was not a JSON object (`raw_output` is kept then) |
+| `raw_output` | text | yes | |
+| `extraction_model` | text | no | |
+| `extraction_status` | text | no | `succeeded`, `invalid`, `failed` |
+| `error_details` | text | yes | |
+| `field_confidence` | JSON | yes | |
+| `created_at` | text (UTC) | no | |
+
+Index: `ix_extraction_records_document_id_created_at` on `(document_id, created_at)`.
+
+### validation_results
+
+Holds the latest validation run only: a run replaces the document's rows in one savepoint.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | text | no | Primary key |
+| `document_id` | text | no | FK, cascade |
+| `validation_rule` | text | no | |
+| `result` | text | no | `pass` or `fail` |
+| `details` | text | no | Length at most 1000 |
+| `created_at` | text (UTC) | no | |
+
+Index: `ix_validation_results_document_id_validation_rule` on `(document_id, validation_rule)`.
+
+### review_records
+
+Many rows per document (review history).
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | text | no | Primary key |
+| `document_id` | text | no | FK, cascade |
+| `reviewer_status` | text | no | `approved` or `corrected` |
+| `corrected_json` | JSON | yes | NULL for an approval without edits |
+| `document_type_override` | text | yes | `invoice`, `receipt` or `contract` |
+| `acknowledgements` | JSON | yes | `[{rule, reason}]` |
+| `reviewer_id` | text | yes | |
+| `reviewed_at` | text (UTC) | no | |
+
+Index: `ix_review_records_document_id`.
+
+### document_chunks
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | integer | no | Primary key, `AUTOINCREMENT` (stable rowid for the future FTS5 table) |
+| `document_id` | text | no | FK, cascade |
+| `page_number` | integer | no | `>= 1` |
+| `chunk_text` | text | no | Length at least 1; `CHUNK_MAX_CHARS` is enforced by the chunker, not the schema |
+| `chunk_index` | integer | no | `>= 0` |
+| `created_at` | text (UTC) | no | |
+
+Constraints: unique `(document_id, chunk_index)`, index `ix_document_chunks_document_id`.
+
+## Additions to the Blueprint
+
+### processing_jobs
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | text | no | Primary key |
+| `document_id` | text | no | FK, cascade |
+| `job_type` | text | no | Default and only value `pipeline` |
+| `start_stage` | text | no | `preprocessing` or `extraction` |
+| `current_stage` | text | yes | |
+| `status` | text | no | Default `queued`; `queued`, `running`, `succeeded`, `failed` |
+| `stage_progress` | JSON | no | Default `{}` |
+| `attempt` | integer | no | Default 0; `>= 0` |
+| `error_details` | text | yes | |
+| `created_at` | text (UTC) | no | |
+| `started_at`, `heartbeat_at`, `deadline_at`, `finished_at` | text (UTC) | yes | |
+
+Indexes: `ix_processing_jobs_document_id` on `(document_id, created_at)`, `ix_processing_jobs_status`, and the partial unique index `ux_jobs_active` on `(document_id) WHERE status IN ('queued','running')`. The last one allows at most one active job per document. The migration creates it with explicit SQL, and the model declares it with `sqlite_where`.
+
+### audit_log
+
+Written by `StatusTransitionService` through `audit_log_repo`.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | text | no | Primary key |
+| `document_id` | text | no | FK, cascade |
+| `job_id` | text | yes | No foreign key |
+| `previous_state` | text | no | |
+| `new_state` | text | no | |
+| `actor` | text | no | |
+| `reason` | text | no | |
+| `review_reason` | text | yes | |
+| `failed_stage` | text | yes | |
+| `details` | JSON | yes | |
+| `created_at` | text (UTC) | no | |
+
+Index: `ix_audit_log_document_id` on `(document_id, created_at)`.
+
+### New `documents` columns
+
+Beyond the original Blueprint columns, `documents` carries: `failed_stage`, `last_error`, `review_reason`, `escalated`, `index_status`, `classification_confidence`, `page_count` and `updated_at`. The two consistency constraints above tie `status` to `failed_stage`, `last_error` and `review_reason`.
+
+## Relative file_path
+
+`documents.file_path` is stored relative to `DATA_DIR`, never absolute, so the data directory can be moved. Code resolves it against the configured `DATA_DIR` at use time. Derived files (page images, extracted output) live in sibling directories under `DATA_DIR` and are located by `document_id`.
+
+## Cascade and deletion order
+
+Deleting a `documents` row cascades to all seven child tables (`ocr_results`, `extraction_records`, `validation_results`, `review_records`, `document_chunks`, `processing_jobs`, `audit_log`), because foreign keys are enforced on every connection.
+
+The delete flow (design 8, document deletion) runs in this order:
+
+1. Return 404 if the document does not exist, and 409 if its status is `PROCESSING` (nothing is modified).
+2. Delete the document's vector points. On failure, record the failed part and stop before touching files or the database.
+3. Delete the document's files under `uploads/`, `processed/` and `extracted/`. On failure, record the failed part.
+4. Delete the `documents` row in one transaction. The cascade removes every child row.
+
+A failure in any part is reported as `DELETE_PARTIAL_FAILURE` (500), naming each part that failed.
+
+Re-running preprocessing replaces `ocr_results` and clears the document's downstream data (extraction records, validation results, chunks and vectors, with `index_status` reset to `not_indexed`). It keeps `review_records`.

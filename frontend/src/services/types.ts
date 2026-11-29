@@ -10,6 +10,88 @@ export interface HealthStatus {
   }
 }
 
+export type DocumentStatus = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'NEEDS_REVIEW' | 'APPROVED'
+export type DocumentType = 'invoice' | 'receipt' | 'contract' | 'unclassified'
+export type FailedStage =
+  | 'preprocessing'
+  | 'ocr'
+  | 'indexing'
+  | 'classification'
+  | 'extraction'
+  | 'validation'
+export type ReviewReason =
+  | 'low_confidence'
+  | 'unclassified'
+  | 'empty_text'
+  | 'extraction_invalid'
+  | 'validation_failed'
+export type IndexStatus = 'not_indexed' | 'indexed' | 'failed'
+
+export interface DocumentRecord {
+  id: string
+  original_filename: string
+  mime_type: string
+  file_size: number
+  page_count?: number | null
+  status: DocumentStatus
+  document_type: DocumentType | null
+  classification_confidence: number | null
+  failed_stage: FailedStage | null
+  last_error: string | null
+  review_reason: ReviewReason | null
+  escalated: boolean
+  index_status: IndexStatus
+  uploaded_at: string
+  updated_at: string
+}
+
+export interface UploadResult extends DocumentRecord {
+  duplicate: boolean
+}
+
+export interface OcrPageRecord {
+  page_number: number
+  status?: 'completed' | 'failed'
+  text?: string | null
+  confidence?: number | null
+  error?: string | null
+  bounding_boxes?: unknown
+  [key: string]: unknown
+}
+
+export type JobState = 'queued' | 'running' | 'succeeded' | 'failed'
+
+export interface JobStatus {
+  id?: string
+  job_id?: string
+  document_id?: string
+  status: string
+  current_stage?: string | null
+  stage_progress?: unknown
+  error?: string | null
+  [key: string]: unknown
+}
+
+export interface JobAccepted {
+  job_id: string
+  status: DocumentStatus
+  job_status: 'queued'
+}
+
+/** Document record plus sub-records; fields beyond the record are loosely typed until later tasks. */
+export interface DocumentDetail extends DocumentRecord {
+  jobs?: JobStatus[]
+  ocr_results?: OcrPageRecord[]
+  [key: string]: unknown
+}
+
+export interface DashboardStats {
+  by_status: Record<DocumentStatus, number>
+  by_type: Record<string, number>
+  awaiting_review: number
+  total?: number
+}
+
 /** Error raised by every failed call in services/api.ts. status 0 means no HTTP response. */
 export class ApiError extends Error {
   readonly code: string
