@@ -1,0 +1,133 @@
+# DocuMind AI: Decisions
+
+Single record of decisions, Blueprint departures, dependency justifications and checkpoint approvals (Req 19.5, 20.15). Source of the decision list: `design.md` section 19. Approvals are kept in this file, not in `docs/checkpoints.md`.
+
+## 1. Approved decisions (design section 19)
+
+"Open" rows are still decided by a spike; the resolution (if any) is in section 2.
+
+| ID | Choice | Status |
+|---|---|---|
+| D-15 | Bounded `ThreadPoolExecutor` (`MAX_CONCURRENT_JOBS`, default 1) over `processing_jobs` rows | Approved |
+| D-ASYNC | Long operations return 202 plus polling (`POLL_INTERVAL_MS`, 2 s); chat is synchronous | Approved |
+| D-07 | Bounding boxes in `ocr_results.bounding_boxes` JSON, excluded from detail by default | Approved |
+| D-08 | `documents.classification_confidence`; `extraction_records.field_confidence` is informational | Approved |
+| D-CONF-OWNER | Only classification confidence drives escalation; NULL after reviewer override | Approved |
+| D-09 | Extraction field lists per design section 6.3 | Approved |
+| D-LENIENT | Lenient models store LLM output; strict schemas only for corrected or approved JSON | Approved |
+| D-EXTRACT-CARD | Many extraction rows per document; latest by `created_at` is current | Approved |
+| D-05 | Six uppercase statuses with a Transition_Table; boolean `escalated`; `failed_stage`, `last_error`, `review_reason`, `index_status` columns | Approved |
+| D-STATUS-GUARD | `StatusTransitionService` is the only status writer | Approved |
+| D-ESCALATE | One pure `decide_escalation` in `agent.py` | Approved |
+| D-13 | Index OCR text only; NEEDS_REVIEW documents are indexed too | Approved |
+| D-06-chat | Persisted `chat_*` tables | Approved |
+| D-22 | Always OCR, never the PDF text layer | Approved |
+| D-35 | Preprocessing order, 300 DPI, resize cap `OCR_MAX_SIDE_PX` 2600 | Approved |
+| D-PDFIUM | pypdfium2 for render, page count, encrypted/corrupt detection, behind `PDFIUM_LOCK` | Approved (replacement) |
+| D-PDFIUM-LICENSE | Verify the pypdfium2 and PDFium licenses in a spike | Resolved: verified permissive, `docs/spikes/pypdfium2-license.md` |
+| D-PADDLE-OFFLINE | Setting that disables the PaddleOCR connectivity check | Open until spike recorded; see D-PADDLE |
+| D-PDF-ENCRYPTED | Isolated `classify_pdfium_error` | Resolved by D-PDF-ERR |
+| D-DISPLAY | Separate display copy of page images | Resolved: keep it (`docs/spikes/display-copy.md`) |
+| D-MIT | Project license MIT | Approved |
+| D-LIMITS | `MAX_UPLOAD_MB=25`, `MAX_PDF_PAGES=100`, streaming checks, new error codes | Approved |
+| D-REVIEW-REASON | `documents.review_reason` set only for NEEDS_REVIEW; technical failures are FAILED | Approved |
+| D-RETRY | `POST /api/documents/{id}/retry` resumes at `failed_stage` | Approved |
+| D-EXTRACT-OVERRIDE | Optional `document_type` on `POST /extract`, only from NEEDS_REVIEW | Approved |
+| D-INDEX-ORDER | SQLite chunks and FTS first, then embeddings, then Qdrant; `index_status` last | Approved |
+| D-VALIDATE-INPUT | Latest `corrected_json`, else latest `extracted_json`, else 409 | Approved |
+| D-QUEUE-429 | HTTP 429 `QUEUE_FULL` for a full queue; 503 for disk and RAM | Approved |
+| D-SMOKE | `deployment/scripts/smoke.ps1`, results in `docs/spikes/docker-smoke.md` | Approved; see D-LAYOUT-SMOKE |
+| D-ENV-EXAMPLE | `backend/.env.example` and `frontend/.env.example`, none at the root | Approved |
+| D-PHASE-GATE | Each phase approved at its checkpoint before the next starts; approvals recorded here | Approved |
+| D-42 | Manual magic-byte sniffing and SHA-256 hash | Approved |
+| D-RESOURCE-GATE | Free disk 5 GB, total RAM 8 GB (503); queue depth 20 (429) | Approved |
+| D-RELPATH | File paths stored relative to `DATA_DIR` | Approved |
+| D-INDEX-OCR | Index OCR text only | Approved |
+| D-20 | SQLite FTS5 `chunks_fts` for BM25, created by Alembic migration | Approved |
+| D-25 | Hybrid weighted sum 0.5/0.5 | Approved |
+| D-HYBRID-NORM | Cosine `(s+1)/2`; `-bm25` min-max over top-50 candidates; absent component 0 | Approved |
+| D-CITE-1BASED | 1-based citations deduped by `(document_id, page_number)` | Approved |
+| dist | Cosine distance | Approved |
+| D-OLLAMA-OPTS | `num_ctx`, `temperature 0`, `keep_alive`, `format json`, thinking off, warm-up | Approved |
+| D-18 | `OLLAMA_MODEL` has no default, chosen in a spike | Resolved by D-MODEL |
+| D-19 | `EMBEDDING_MODEL` has no default, chosen in a spike | Resolved: all-MiniLM-L6-v2 (`docs/spikes/embedding.md`); see D-CHUNK-500 |
+| D-26 | Qdrant mode | Resolved by D-26 below |
+| D-26b | Docker Desktop eligibility | Pending (see D-DOCKER-DEFER) |
+| D-27 | Ollama on the host; optional `ollama` Compose profile | Approved |
+| D-COMPOSE | Backend plus Qdrant, named volumes, `opencv-python-headless`, offline flags | Approved (superseded for opencv by D-OPENCV; Compose deferred by D-DOCKER-DEFER) |
+| D-CLOUDFLARE | Tunnel and Pages opt-in, with documented limits | Approved |
+| D-28 | No LangChain; LangGraph optional | Approved |
+| D-01 | Token required whenever `API_AUTH_TOKEN` is set; `REMOTE_MODE` without a token refuses startup | Approved |
+| D-16-err | Error envelope `{error:{code,message,fields}}` | Approved |
+| D-14-endpoints | Job, job list, page image, chunks, review queue, stats, chat history, OCR trigger endpoints | Approved |
+| D-worker | Cloudflare Worker proxy optional, not default | Approved |
+| D-OI34-poll | Polling interval 2 s, configurable | Approved |
+| D-TESTS | Tests mandatory; no skip or xfail; live tests by marker | Approved |
+| D-DB | `busy_timeout` 5000 ms, WAL, `StaticPool` tests, Alembic `render_as_batch`, integer chunk id | Approved |
+| D-SETTINGS | pydantic v2 settings, the 12 decided Req 24 settings, `MAX_CONCURRENT_JOBS` only pool name | Approved |
+
+## 2. Decisions recorded in Phase 1
+
+Date: 2026-11-27 (user decisions unless noted).
+
+| ID | Decision | Status |
+|---|---|---|
+| D-MIT | Project license is MIT. The pypdfium2 license was verified permissive in `docs/spikes/pypdfium2-license.md`. | Approved |
+| D-PDFIUM | pypdfium2 (pin `5.15.2` or a verified later version) is the PDF library. | Approved |
+| D-LAYOUT-SMOKE | `deployment/scripts/smoke.ps1` is not in the Req 19.4 allow-list. `requirements.md` must be amended to add it. The layout test allows it as one named exception. | Approved; requirements amendment pending |
+| D-APPROVALS-LOCATION | Checkpoint approvals are kept in this file (section 6), not in `docs/checkpoints.md`. | Approved |
+| D-CHUNK-500 | `CHUNK_MAX_CHARS` default changed from 1000 to 500. The embedding model all-MiniLM-L6-v2 has a 256-token limit. The spike `docs/spikes/embedding.md` showed 100% truncation at 1000 and 0% at 500. | Approved |
+| D-RAM | `MIN_TOTAL_RAM_GB` stays 8 (minimum). 16 GB is recommended for OCR and a local LLM together. | Approved |
+| D-26 | Resolved: Qdrant embedded local mode (`QDRANT_LOCAL_PATH`) for initial development. Docker is not a dependency of the core local application. | Approved |
+| D-DOCKER-DEFER | Docker-based testing and containerisation are deferred to a later approved task. Docker Desktop is not troubleshot now. D-26b (Docker Desktop eligibility) stays pending and matters only if Docker is used later. | Approved |
+| D-AXIOS | The Phase 1 instruction asks to integrate frontend and backend with Axios. Axios (MIT) is used only inside `frontend/src/services/api.ts`. The single API module rule (Req 12.2) still holds, and the source-scan test forbids `axios` and `fetch(` outside `api.ts`. This replaces the fetch wrapper wording of design section 2 and task 8.1. Blob fetches use axios `responseType: 'blob'`. | Approved |
+| D-TORCH-FIRST | From `docs/spikes/combined-env.md`: on Windows, torch (or sentence_transformers) must be imported before paddle, otherwise WinError 127. | Approved |
+| D-OPENCV | paddlex pins `opencv-contrib-python==4.10.0.84`. Do not also install `opencv-python-headless`, because both write `cv2`. A Docker image would need `libgl1` and `libglib2.0-0` (deferred). | Approved |
+| D-PADDLE | Python 3.11.9, paddlepaddle 3.3.1, paddleocr 3.7.0 (3.x `predict` API), `enable_mkldnn=False`, mobile models, `PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True` (exact string), `OCR_ISOLATE_PROCESS` default on (`docs/spikes/paddleocr.md`). | Approved |
+| D-MODEL | `OLLAMA_MODEL=qwen3:4b-instruct` (Apache-2.0), `num_ctx` 8192, think false. | Approved |
+| D-DISPLAY | Keep a separate display copy (`docs/spikes/display-copy.md`). | Approved |
+| D-PDF-ERR | `classify_pdfium_error` rule: `err_code` 4 means encrypted, anything else means corrupt (`docs/spikes/pypdfium2-encrypted-pdf.md`). | Approved |
+
+## 3. Deliberate Blueprint departures
+
+1. **pypdfium2 instead of PyMuPDF** (D-PDFIUM): avoids an AGPL or commercial dependency.
+2. **Lenient extraction storage, strict validation only at review** (D-LENIENT): users can see and fix invalid model output.
+3. **Extra endpoints** (D-14-endpoints, D-RETRY, D-ASYNC):
+   - `GET /api/documents/{id}/pages/{page}/image`
+   - `POST /api/documents/{id}/retry`
+   - `POST /api/documents/{id}/ocr`
+   - `GET /api/documents/{id}/jobs`
+4. **Extra tables**: `processing_jobs`, `audit_log`, `chat_*` (chat sessions and messages).
+5. **Extra `documents` columns**: `failed_stage`, `last_error`, `review_reason`, `index_status`, `escalated`, `classification_confidence` and the others listed in design section 5.
+6. **Axios in the Frontend** (D-AXIOS): the API module uses Axios instead of a fetch wrapper.
+7. **Qdrant embedded mode and no Docker for the core app** (D-26, D-DOCKER-DEFER).
+
+## 4. Dependency justifications (Req 19.5)
+
+Versions are pinned in the lock or requirements file when the dependency is first installed. This table records the reason.
+
+| Name | Version | Reason |
+|---|---|---|
+| alembic | 1.20.1 | Schema migrations, including the FTS5 table and triggers; tests build schemas through migrations, not `create_all` (D-20, D-DB) |
+| httpx | 0.29.0 | Direct Ollama HTTP calls (no LangChain, D-28) and the FastAPI test client |
+| pydantic-settings | 2.16.3 | Typed settings with startup validation (D-SETTINGS) |
+| python-multipart | pinned at install | Required by FastAPI for multipart file upload |
+| hypothesis | 6.170.17 | Property-based tests (D-TESTS) |
+| react-router-dom | 7.18.7 | Page routing in the Frontend |
+| vitest | 5.1.2 | Frontend unit and source-scan tests |
+| React Testing Library | 16.3.3 | Frontend component tests |
+| jsdom | 29.1.1 | DOM environment for Vitest |
+| psutil | pinned at install | Total RAM and free disk checks for the upload resource gate (D-RESOURCE-GATE) |
+| jinja2 | pinned at install | Prompt templates for classification, extraction and chat |
+| wrangler | none (documentation-only, never installed) | Cloudflare Worker and Pages instructions in docs only (D-worker, D-CLOUDFLARE) |
+| axios | 1.21.1 (MIT) | HTTP client, used only inside `frontend/src/services/api.ts` (D-AXIOS) |
+
+## 5. Pending amendments
+
+- `requirements.md` Req 19.4 allow-list must include `deployment/scripts/smoke.ps1` (D-LAYOUT-SMOKE).
+
+## 6. Checkpoint approvals (Req 20.15)
+
+Checkpoint 10: APPROVED 2026-11-29
+
+Phase 1 (Foundation and UI) approved by the user.

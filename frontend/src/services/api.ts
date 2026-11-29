@@ -1,0 +1,124 @@
+import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
+import { getApiBaseUrl, getRequestTimeoutMs } from '../config'
+import { ApiError, type HealthStatus } from './types'
+
+export const API_TOKEN_KEY = 'documind.apiToken'
+
+export interface RequestOptions {
+  /** Overrides the default request timeout for this call (ms). */
+  timeoutMs?: number
+}
+
+export const AUTH_REQUIRED_EVENT = 'documind:auth-required'
+
+/** Reads the bearer token (sessionStorage only). */
+export function getApiToken(): string | null {
+  return readToken()
+}
+
+/** Stores the bearer token in sessionStorage only; an empty token clears it. */
+export function setApiToken(token: string): void {
+  const value = token.trim()
+  if (!value) return clearApiToken()
+  try {
+    sessionStorage.setItem(API_TOKEN_KEY, value)
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function clearApiToken(): void {
+  try {
+    sessionStorage.removeItem(API_TOKEN_KEY)
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function readToken(): string | null {
+  try {
+    const token = sessionStorage.getItem(API_TOKEN_KEY)
+    return token ? token : null
+  } catch {
+    return null
+  }
+}
+
+/** Axios instance; no retry is configured anywhere. */
+export const http = axios.create({
+  baseURL: getApiBaseUrl(),
+  timeout: getRequestTimeoutMs(),
+})
+
+http.interceptors.request.use((config) => {
+  const token = readToken()
+  if (token) config.headers.set('Authorization', `Bearer ${token}`)
+  return config
+})
+
+async function readBody(data: unknown): Promise<unknown> {
+  if (typeof Blob !== 'undefined' && data instanceof Blob) {
+    try {
+      return JSON.parse(await data.text())
+    } catch {
+      return undefined
+    }
+  }
+  return data
+}
+
+export async function toApiError(err: unknown): Promise<ApiError> {
+  if (err instanceof ApiError) return err
+  if (axios.isAxiosError(err)) {
+    const e = err as AxiosError
+    if (!e.response) {
+      if (e.code === 'ECONNABORTED' || e.code === 'ETIMEDOUT') {
+        return new ApiError('TIMEOUT', 'The request timed out.', 0)
+      }
+      return new ApiError('NETWORK_ERROR', 'Could not reach the server.', 0)
+    }
+    const status = e.response.status
+    const body = (await readBody(e.response.data)) as
+      | { error?: { code?: unknown; message?: unknown; fields?: unknown } }
+      | undefined
+    const env = body && typeof body === 'object' ? body.error : undefined
+    if (env && typeof env === 'object' && typeof env.code === 'string') {
+      const fields =
+        env.fields && typeof env.fields === 'object' ? (env.fields as Record<string, string>) : undefined
+      return new ApiError(
+        env.code,
+        typeof env.message === 'string' ? env.message : `Request failed with status ${status}.`,
+        status,
+        fields,
+      )
+    }
+    return new ApiError('HTTP_ERROR', `Request failed with status ${status}.`, status)
+  }
+  return new ApiError('UNKNOWN_ERROR', err instanceof Error ? err.message : 'Unknown error.', 0)
+}
+
+export async function apiRequest<T>(config: AxiosRequestConfig, options: RequestOptions = {}): Promise<T> {
+  try {
+    const res = await http.request<T>({
+      ...config,
+      ...(options.timeoutMs !== undefined ? { timeout: options.timeoutMs } : {}),
+    })
+    return res.data
+  } catch (err) {
+    const apiError = await toApiError(err)
+    if (apiError.code === 'AUTH_REQUIRED' || apiError.status === 401) {
+      window.dispatchEvent(new CustomEvent(AUTH_REQUIRED_EVENT))
+    }
+    throw apiError
+  }
+}
+
+/** Fetches a protected binary resource (with the bearer token) and returns an object URL. */
+export async function fetchBlob(path: string, options: RequestOptions = {}): Promise<string> {
+  const blob = await apiRequest<Blob>({ method: 'GET', url: path, responseType: 'blob' }, options)
+  return URL.createObjectURL(blob)
+}
+
+export function getHealth(options: RequestOptions = {}): Promise<HealthStatus> {
+  return apiRequest<HealthStatus>({ method: 'GET', url: '/api/health' }, options)
+}
