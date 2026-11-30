@@ -10,7 +10,9 @@ from app.services.chunking import chunk_pages
 
 
 @pytest.fixture
-def settings_env(monkeypatch):
+def settings_env(monkeypatch, tmp_path):
+    monkeypatch.delenv("QDRANT_URL", raising=False)
+    monkeypatch.setenv("QDRANT_LOCAL_PATH", str(tmp_path / "qdrant"))
     for k, v in {
         "DATABASE_URL": "sqlite:///x.db",
         "OLLAMA_BASE_URL": "http://localhost:11434",

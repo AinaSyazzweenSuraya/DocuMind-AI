@@ -1,4 +1,4 @@
-# DocuMind AI API (Phase 6)
+# DocuMind AI API (Phase 7)
 
 This file documents the endpoints implemented in `backend/app/api/routes_*.py`. Later phases append their endpoints. Interactive docs are served at `http://127.0.0.1:8000/docs`, and the schema at `/openapi.json`.
 
@@ -515,6 +515,21 @@ Set in `backend/.env` (template: `backend/.env.example`). An invalid or missing 
 | `API_AUTH_TOKEN` | empty | Secret. Never logged or printed. |
 | `OFFLINE_MODE` | true | |
 | `LOG_LEVEL` | INFO | |
+
+## Escalation and audit (Phase 7)
+
+`DocumentRecord` (upload, list, detail and review-queue responses) carries two escalation fields:
+
+| Field | Meaning |
+|---|---|
+| `escalated` | `true` once the workflow decision (or `POST /validate`) moved the document to `NEEDS_REVIEW`. It stays `true` through `APPROVED` and is reset to `false` when the document goes back to `PROCESSING`. |
+| `review_reason` | One of `empty_text`, `unclassified`, `low_confidence`, `extraction_invalid`, `validation_failed`, or `null`. Set with `escalated` on `NEEDS_REVIEW`, kept on `APPROVED`, `null` on `COMPLETED`, `FAILED` and `PROCESSING`. |
+
+An escalation is a result, not an error: a `NEEDS_REVIEW` document has no `failed_stage` or `last_error`, and each escalation has exactly one reason (`docs/architecture.md` sections 6 and 10). The frontend shows an informational "Escalated" badge and the reason text in the Documents list and the Review Center.
+
+Audit behaviour: the API has no audit endpoint. Every accepted status transition triggered by an endpoint or a job (upload claim, `/ocr`, `/extract`, `/retry`, `/review`, `/validate`, the end-of-run decision, a technical failure) writes one `audit_log` row in the same transaction, with `failed_stage` or `review_reason` where relevant. A request rejected with 404, 409 or 422 changes nothing and writes no row. See `docs/database.md`.
+
+Retry (`POST /api/documents/{id}/retry`) resumes at `failed_stage`: stages before it are treated as completed, and every stage from it on runs again in pipeline order, followed by the escalation decision. A retried run can therefore end in `COMPLETED` or `NEEDS_REVIEW` with any of the five review reasons.
 
 ## Phase 2 recovery scenarios
 

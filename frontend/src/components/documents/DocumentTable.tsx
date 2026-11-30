@@ -1,6 +1,7 @@
 import { FileText, Trash2 } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import type { DocumentRecord } from '../../services/types'
+import { EscalatedBadge, ReviewReasonText } from './EscalatedBadge'
 import { StatusBadge } from './StatusBadge'
 
 function formatSize(bytes: number): string {
@@ -50,6 +51,12 @@ export function DocumentTable({ documents, onDelete }: DocumentTableProps) {
               <td className="px-4 py-3 text-gray-600">{doc.document_type ?? '—'}</td>
               <td className="px-4 py-3">
                 <StatusBadge status={doc.status} />
+                <EscalatedBadge escalated={doc.escalated} />
+                {doc.review_reason && (
+                  <div className="mt-1">
+                    <ReviewReasonText reason={doc.review_reason} />
+                  </div>
+                )}
               </td>
               <td className="px-4 py-3 text-gray-600">{formatSize(doc.file_size)}</td>
               <td className="px-4 py-3 text-gray-600">{formatDate(doc.uploaded_at)}</td>

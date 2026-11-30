@@ -72,6 +72,22 @@ async function open(id: string) {
 }
 
 describe('ReviewCenter', () => {
+  it('shows the reason text for each review reason in the queue, not styled as an error', async () => {
+    const reasons = ['low_confidence', 'unclassified', 'empty_text', 'extraction_invalid', 'validation_failed'] as const
+    vi.mocked(getReviewQueue).mockResolvedValue(
+      reasons.map((r, i) => rec(`r${i}`, { review_reason: r, escalated: true })),
+    )
+    render(<ReviewCenter />)
+    const items = await screen.findAllByTestId('queue-item')
+    expect(items).toHaveLength(5)
+    items.forEach((item, i) => {
+      const t = within(item).getByTestId('review-reason-text')
+      expect(t.getAttribute('data-reason')).toBe(reasons[i])
+      expect(t.textContent).toBeTruthy()
+      expect(within(item).getByTestId('escalated-badge').className).not.toMatch(/red/)
+    })
+  })
+
   it('lists the queue in the returned order with an escalated badge', async () => {
     vi.mocked(getReviewQueue).mockResolvedValue([rec('a', { escalated: true }), rec('b')])
     render(<ReviewCenter />)

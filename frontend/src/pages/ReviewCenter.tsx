@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { EscalatedBadge, ReviewReasonText } from '../components/documents/EscalatedBadge'
 import ExtractionFieldForm from '../components/review/ExtractionFieldForm'
 import ValidationIssueList from '../components/review/ValidationIssueList'
 import { DocumentTypeSelector } from '../components/review/DocumentTypeSelector'
@@ -19,17 +20,6 @@ type Json = Record<string, unknown>
 
 function errMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
-}
-
-function EscalatedBadge() {
-  return (
-    <span
-      data-testid="escalated-badge"
-      className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700"
-    >
-      Escalated
-    </span>
-  )
 }
 
 function PageImage({ documentId, page }: { documentId: string; page: number }) {
@@ -143,7 +133,7 @@ function ReviewPanel({ document: doc, onSubmitted }: ReviewPanelProps) {
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-lg font-semibold text-slate-900">
           {doc.original_filename}
-          {doc.escalated && <EscalatedBadge />}
+          <EscalatedBadge escalated={doc.escalated} />
         </h2>
         <p className="text-sm text-slate-600">
           Status: <span className="font-medium">{doc.status}</span>
@@ -317,9 +307,9 @@ export default function ReviewCenter() {
                     }`}
                   >
                     <span className="font-medium text-slate-900">{d.original_filename}</span>
-                    {d.escalated && <EscalatedBadge />}
+                    <EscalatedBadge escalated={d.escalated} />
                     <span className="block text-xs text-slate-500">
-                      {d.review_reason ?? 'review'} · {d.uploaded_at}
+                      {d.review_reason ? <ReviewReasonText reason={d.review_reason} /> : 'review'} · {d.uploaded_at}
                     </span>
                   </button>
                 </li>

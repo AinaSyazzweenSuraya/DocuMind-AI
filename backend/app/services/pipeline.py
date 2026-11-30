@@ -46,9 +46,16 @@ def make_executor(
     return execute
 
 
-def _run(ctx: StageContext) -> None:
-    claimed, ex = ctx.claimed, ctx.executor
-    plan = job_service.resume_plan(claimed.start_stage)
+def stage_timeout(ctx: StageContext, stage: str) -> float:
+    """Per-attempt timeout of a stage (shared with ``agent_runner``)."""
+    if stage == "indexing":
+        return getattr(ctx.settings, "INDEX_TIMEOUT_S", ctx.settings.JOB_BUDGET_S)
+    return ctx.settings.JOB_BUDGET_S
+
+
+def reset_for_start(ctx: StageContext) -> None:
+    """Clear downstream data when a job starts at preprocessing or ocr (shared with ``agent_runner``)."""
+    claimed = ctx.claimed
     ctx.state["stage"] = claimed.start_stage
     if claimed.start_stage in ("preprocessing", "ocr"):
         with ctx.runner.session() as s:  # after the move to PROCESSING, so a failure ends FAILED (Req 23.6)
@@ -56,27 +63,14 @@ def _run(ctx: StageContext) -> None:
                 s, claimed.document_id, keep_page_images=claimed.start_stage in RESET_KEEPING_IMAGES,
                 vector_store=ctx.deps.vector_store(), data_dir=ctx.settings.DATA_DIR,
             )
-    for stage in plan:
-        if stage == job_service.DECIDE:
-            break
-        ctx.state["stage"] = stage
-        body = get_stage_body(stage)
-        if body is None:
-            ex.fenced_write(
-                claimed, lambda s, st=stage: job_service.update_stage_progress(s, claimed.job_id, st, status="skipped")
-            )
-            continue
-        stage_timeout = getattr(ctx.settings, "INDEX_TIMEOUT_S", ctx.settings.JOB_BUDGET_S) if stage == "indexing" else ctx.settings.JOB_BUDGET_S
-        res = ex.run_stage_with_retry(claimed, stage, lambda timeout_s, b=body: b(ctx, timeout_s), stage_timeout)
-        if res.status != "ok":  # "failed": job and Document already FAILED; "fenced": the job is no longer ours
-            return
-        outcome = res.value
-        if not outcome.ok:
-            ex.fail_job(claimed, stage, outcome.error or f"{stage} failed")
-            return
-        if outcome.escalates_early:
-            break
-    _decide(ctx)
+
+
+def _run(ctx: StageContext) -> None:
+    """Run the job with agent-driven stage selection; Retry resumes at ``start_stage`` (Req 14.1, 23.10)."""
+    from app.services.agent_runner import run_agent  # lazy: agent_runner imports this module
+    from app.services.ai.agent import SimpleAgent
+
+    run_agent(ctx, SimpleAgent(ctx.settings.CONFIDENCE_THRESHOLD))
 
 
 def _snapshot(s: Session, document_id: str) -> DocumentState:

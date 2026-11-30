@@ -36,7 +36,7 @@ class _Validator:
         self.failing = failing
 
     def validate(self, document_id, document_type, data):
-        return [ValidationRuleResult(rule_name="rule_a", passed=not self.failing, details="d")]
+        return [ValidationRuleResult(rule_name="rule_a", passed=not self.failing, message="d")]
 
 
 _texts = st.lists(st.sampled_from(["", "  \n", "Invoice 42", "total 10.00"]), min_size=0, max_size=3)

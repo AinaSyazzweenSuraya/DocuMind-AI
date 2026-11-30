@@ -1,6 +1,6 @@
 # Database
 
-Status: Phase 6. This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0009` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
+Status: Phase 7. This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0009` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
 
 ## Overview
 
@@ -308,6 +308,12 @@ Written by `StatusTransitionService` through `audit_log_repo`.
 | `created_at` | text (UTC) | no | |
 
 Index: `ix_audit_log_document_id` on `(document_id, created_at)`.
+
+Phase 7 behaviour: every accepted status transition writes exactly one row, in the same transaction as the status change. A rejected transition writes nothing. `previous_state` and `new_state` are document statuses; the agent run, the startup sweep, the watchdog and the routes use their own `actor`. A transition to `FAILED` carries `failed_stage`, and a transition to `NEEDS_REVIEW` carries `review_reason`. A reviewer type override adds a row with `details.event = "document_type_override"`, which is not a status transition. Rows are removed only with their document (cascade).
+
+`processing_jobs.stage_progress` holds one entry per stage: `{status, attempts, started_at, finished_at, error, pages_done, pages_total}`, with `status` one of `pending`, `running`, `succeeded`, `failed`, `skipped`. `attempts` counts executions of the stage under the retry policy (`docs/architecture.md` section 10). Every progress write refreshes `heartbeat_at`, which the watchdog reads. A Retry job stores the failed stage as `start_stage`; stages before it have no entry because the agent treats them as completed.
+
+`documents.escalated` is set to 1 together with `review_reason` on every transition to `NEEDS_REVIEW` (the end-of-run decision or `POST /validate`). Approval keeps both. A transition to `PROCESSING` (Retry, `POST /ocr`, `POST /extract`) resets `escalated` to 0 and clears `review_reason`, `failed_stage` and `last_error`; the audit row of that transition keeps the cleared values. The API and UI only read `escalated`; the status logic does not depend on it.
 
 ### New `documents` columns
 

@@ -1256,78 +1256,78 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
 
 ### Phase 7: AI Workflow Agent
 
-- [ ] 50. Workflow agent
-  - [~] 50.1 Implement `SimpleAgent.next_stage`
+- [x] 50. Workflow agent
+  - [x] 50.1 Implement `SimpleAgent.next_stage`
     - In `services/ai/agent.py` add the pure `next_stage(state)` choosing the next pending stage from document type, classification outcome, validation status and pending needs; indexing is scheduled as soon as OCR text exists regardless of other outcomes; extraction and validation are skipped for unclassified or low-confidence documents (Req 14.1). It reuses `decide_escalation` and contains no stage logic.
     - Tests (unit): each state gives the expected next stage within the 2 s selection budget.
     - _Requirements: 14.1, 14.3, 14.4, 14.7_
     - _Depends on: Phase gate: 49_
-  - [~] 50.2 Implement `agent_runner`
+  - [x] 50.2 Implement `agent_runner`
     - `services/agent_runner.py` executes the stage chosen by `next_stage` through the injected stage modules, using the retry, timeout and budget behavior of task 16.5 (one retry mechanism only), one audit row per accepted transition (written by `StatusTransitionService`, with `review_reason` or `failed_stage` as required by Req 14.15), and escalation applied within 5 s.
     - Tests (integration with fakes): a stage failure after 3 retries sets FAILED and audits it with `failed_stage`; an escalation audits the `review_reason`; the timing with a generous threshold.
     - _Requirements: 14.2, 14.3, 14.4, 14.5, 14.15_
     - _Depends on: 50.1, Phase gate: 49_
-  - [~] 50.3 Switch the job runner to agent-driven stage selection
+  - [x] 50.3 Switch the job runner to agent-driven stage selection
     - Replace the fixed `resume_plan` order with agent decisions while keeping `resume_plan` semantics for Retry. All existing pipeline integration tests (tasks 16.7, 26.1, 31.5, 39.7) and all recovery scenario tests (16.19, 26.3, 32.8, 39.8) must pass unchanged.
     - Tests: the full existing integration suite plus one test that the stage order equals the previous plan.
     - _Requirements: 14.1, 14.7, 23.10_
     - _Depends on: 50.2, Phase gate: 49_
-  - [~] 50.4 Add the agent-does-not-duplicate-logic test
+  - [x] 50.4 Add the agent-does-not-duplicate-logic test
     - An AST test that `agent.py` and `agent_runner.py` contain no OCR, LLM-call, validation-rule or chunking logic and import the stage modules instead (Req 14.7).
     - _Requirements: 14.7_
     - _Depends on: 50.2, Phase gate: 49_
-  - [~] 50.5 Write property test for stage selection
+  - [x] 50.5 Write property test for stage selection
     - **Property 27: Workflow stage selection and indexing independence follow document state**
     - **Validates: Requirements 14.1, 14.2, 14.7**
     - _Depends on: 50.3, Phase gate: 49_
-  - [~] 50.6 Record the LangGraph decision
+  - [x] 50.6 Record the LangGraph decision
     - The default is not to adopt LangGraph (`SimpleAgent` meets Req 14.1 to 14.5). Record the outcome in `docs/decisions.md`. If adopted, add a version, license and justification entry in `docs/decisions.md` and `docs/licenses.md` and implement `LangGraphAgent` behind the same Protocol with the same tests.
     - _Requirements: 14.6, 19.5_
     - _Depends on: 50.3, Phase gate: 49_
 
-- [ ] 51. Cross-cutting modularity, privacy, validation and recovery tests
-  - [~] 51.1 Write the stage-swap test
+- [x] 51. Cross-cutting modularity, privacy, validation and recovery tests
+  - [x] 51.1 Write the stage-swap test
     - **Property 37: Swapping one pipeline stage for a fake leaves the other seven unaffected**
     - **Validates: Requirements 19.2, 19.3**
     - Include a `RuleBasedValidator` built with a fake `DuplicateLookup`.
     - _Depends on: 50.3, Phase gate: 49_
-  - [~] 51.2 Write the no-outbound-content test
+  - [x] 51.2 Write the no-outbound-content test
     - **Property 34: No outbound call carries document content to a non-local host**
     - **Validates: Requirements 18.1, 18.3, 18.8**
     - Patch httpx and sockets to record every destination during a full fake pipeline run and a chat call, and assert the offline environment flags (including the PaddleOCR setting of `docs/spikes/paddleocr-connectivity.md`) are set before the model libraries are imported.
     - _Depends on: 50.3, Phase gate: 49_
-  - [~] 51.3 Write the no-remote-fallback test
+  - [x] 51.3 Write the no-remote-fallback test
     - **Property 35: A failed local component stops processing without a remote fallback**
     - **Validates: Requirements 18.4, 6.10, 11.8**
     - _Depends on: 50.3, Phase gate: 49_
-  - [~] 51.4 Write the cross-endpoint schema validation test
+  - [x] 51.4 Write the cross-endpoint schema validation test
     - **Property 31: Request schema validation rejects malformed requests without side effects**
     - **Validates: Requirements 22.1, 22.2**
     - Enumerate every route from `app.routes` (upload, list, detail, delete, ocr, retry, extract, validate, review, review-queue, jobs, page image, chunks, search, chat, chat history, dashboard stats) with malformed bodies, queries and path parameters.
     - _Depends on: Phase gate: 49_
-  - [~] 51.5 Verify every transition used by the recovery scenarios against the Transition_Table
+  - [x] 51.5 Verify every transition used by the recovery scenarios against the Transition_Table
     - A table-driven test built from design 23 (rows 1a, 1b, 2, 3a, 3b, 4a, 4b, 5, 6, 7a, 7b, 8, 9) that asserts every row has a scenario test in tasks 16.19, 26.3, 32.8 and 39.8, runs each scenario with fakes, collects every `audit_log` transition (excluding `details.event='document_type_override'` entries, which are not transitions), and asserts each is a member of `TRANSITIONS`, that no transition to PENDING and no PENDING to FAILED occurs, and that the table in `docs/architecture.md` still equals `TRANSITIONS`.
     - _Requirements: 23.14, 14.10, 14.12_
     - _Depends on: 50.3, Phase gate: 49_
 
-- [ ] 52. Frontend: escalation visibility
-  - [~] 52.1 Show the escalated flag and review reason in the Review Center and Documents list
+- [x] 52. Frontend: escalation visibility
+  - [x] 52.1 Show the escalated flag and review reason in the Review Center and Documents list
     - A badge for documents with `escalated=true` using the API field, with the `review_reason` shown as information, in the queue and in the list.
     - Tests: the badge appears only when escalated, the reason text is shown for each of the five reasons, no error styling.
     - _Requirements: 14.3, 14.4, 12.11_
     - _Depends on: Phase gate: 49_
 
-- [ ] 53. Phase 7 documentation and traceability
-  - [~] 53.1 Update docs for Phase 7
+- [x] 53. Phase 7 documentation and traceability
+  - [x] 53.1 Update docs for Phase 7
     - `docs/architecture.md` (agent decision table, retry policy, escalation, the verified recovery scenarios), `docs/database.md` (`audit_log`, `processing_jobs`, `escalated`), `docs/api.md` (escalated flag, audit behavior). Add changed files to the docs test list.
     - _Requirements: 16.4, 14.10_
     - _Depends on: 50.3, 51.5, Phase gate: 49_
-  - [~] 53.2 Update the traceability matrix and spike results for Phase 7
+  - [x] 53.2 Update the traceability matrix and spike results for Phase 7
     - Fill the Phase 7 rows of `docs/traceability.md`, run `.\.venv\Scripts\python.exe scripts\check_traceability.py --phase 7`, and update `docs/spikes/README.md` with the OI-46 OCR timeout outcome as exercised.
     - _Requirements: 20.13, 20.15, 20.16_
     - _Depends on: 50.4, 50.5, 50.6, 51.1, 51.2, 51.3, 51.4, 51.5, 52.1, 53.1, Phase gate: 49_
 
-- [~] 54. Checkpoint - Phase 7 complete (workflow agent)
+- [-] 54. Checkpoint - Phase 7 complete (workflow agent)
   - Stop and ask the user for approval. Run the full backend and frontend suites (all exit 0, zero failed, zero skipped), including the recovery scenario matrix (task 51.5) and `check_traceability.py --phase 7`.
   - Present the results and record `Checkpoint 54: APPROVED <date>` or the requested changes in `docs/decisions.md`. No Phase 8 task may start until this is recorded.
   - Ensure all tests pass, ask the user if questions arise.
@@ -1336,107 +1336,107 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
 ### Phase 8: Deployment and Evaluation
 
 - [ ] 55. Security and secrets checks
-  - [~] 55.1 Write the secrets-in-repository test
+  - [ ] 55.1 Write the secrets-in-repository test
     - Scan `git ls-files` for private-key and token patterns, assert `.env` is untracked and both `.env.example` files hold placeholders or documented defaults only, and assert no `.env.example` exists at the repository root.
     - _Requirements: 18.5, 18.6, 20.1_
     - _Depends on: Phase gate: 54_
 
 - [ ] 56. Docker and Compose deployment
-  - [~] 56.1 Write `deployment/Dockerfile.backend`
+  - [ ] 56.1 Write `deployment/Dockerfile.backend`
     - A slim Python image on the version pinned in `docs/spikes/combined-env.md`, `opencv-python-headless`, `libgomp1` for Paddle, installs `requirements.txt`, a non-root user, and Uvicorn on port 8000 with `--workers 1` (the job runner and locks are in-process).
     - Tests: covered by the static tests of task 56.3.
     - _Requirements: 15.1, 18.8_
     - _Depends on: 1.7, Phase gate: 54_
-  - [~] 56.2 Write `deployment/docker-compose.yml`
+  - [ ] 56.2 Write `deployment/docker-compose.yml`
     - Services Backend and Qdrant (the pinned tag from `docs/spikes/qdrant-mode.md`; Qdrant may instead run in local mode and then Compose starts only the Backend). Ports are published only as `127.0.0.1:<port>:<port>`. Host-native Ollama by default through `OLLAMA_BASE_URL=http://host.docker.internal:11434` with `extra_hosts`, an optional `ollama` profile (`docker compose --profile ollama up`), named volumes for SQLite and uploads (`documind_data`), Qdrant storage and the model cache, `env_file` for `../backend/.env`, `HF_HUB_OFFLINE`, `HF_HUB_DISABLE_TELEMETRY` and `QDRANT__TELEMETRY_DISABLED`. A failing service leaves the others running (Compose reports its name and a non-zero exit). PowerShell: `cd deployment; docker compose up`.
     - Tests: covered by tasks 56.3 and 56.4.
     - _Requirements: 15.1, 15.2, 15.3, 15.8, 15.10, 18.8_
     - _Depends on: 1.5, 56.1, Phase gate: 54_
-  - [~] 56.3 Write static tests for the Compose and Docker files
+  - [ ] 56.3 Write static tests for the Compose and Docker files
     - In the default suite (no Docker needed): parse as text and assert every published port starts with `127.0.0.1:`; the `backend` and `qdrant` services exist; the `ollama` service has `profiles: ["ollama"]`; named volumes are used and the database and `data` are not bind-mounted; the offline and telemetry variables are set; no secret values; the Dockerfile installs headless OpenCV, runs as non-root and uses `--workers 1`.
     - _Requirements: 15.1, 15.8, 15.10, 18.6, 18.8_
     - _Depends on: 56.2, Phase gate: 54_
-  - [~] 56.4 Write the Docker smoke script `deployment/scripts/smoke.ps1`
+  - [ ] 56.4 Write the Docker smoke script `deployment/scripts/smoke.ps1`
     - A PowerShell script, run from the `deployment` directory (quote the workspace path). Steps: (1) `docker version`, exit code 2 with a pointer to the manual steps when Docker is missing; (2) `docker compose config` must exit 0 and the resolved ports must be loopback-only; (3) `docker compose up -d` (with `--profile ollama` when requested) and every started service reported running within 120 s (Req 15.2); (4) poll `GET http://127.0.0.1:8000/api/health` every 2 s for at most 120 s and require a response with a status for backend, database, ollama and vector_store (an overall `degraded` is acceptable when host Ollama is not running); (5) loopback-only binding: find a non-loopback IPv4 address of the host (`Get-NetIPAddress`, excluding 127.0.0.0/8 and 169.254.0.0/16) and attempt `TcpClient.Connect(<address>, 6333)` with a 3 s timeout, and the same for 11434 when Ollama is containerized or running, requiring refusal or timeout and also confirming `127.0.0.1:6333` accepts a connection; the step records "not testable on this machine" with the reason when no non-loopback address exists and never reports a pass for a check it could not perform; (6) `docker compose down` in a `finally` block. It appends a dated section (date, OS, Docker and Compose versions, profiles, commands, per-step results) to `docs/spikes/docker-smoke.md` and never overwrites earlier sections.
     - Record in `docs/decisions.md` that the script is not in the Req 19.4 allow-list (D-LAYOUT-SMOKE of task 2.2) and that requirements.md must be amended. Update the layout test constant `SMOKE_EXCEPTION` check (task 3.6) so it finds the file.
     - Tests: static tests that the script contains each of the six steps, the `finally` block, the 120 s and 3 s limits and the exit code 2 path; the real run is task 56.6.
     - _Requirements: 15.12, 15.13, 15.2, 15.8, 19.4_
     - _Depends on: 56.2, Phase gate: 54_
-  - [~] 56.5 Add the `live`-marker wrapper for the smoke script
+  - [ ] 56.5 Add the `live`-marker wrapper for the smoke script
     - `backend/tests/live/test_docker_smoke.py` with `@pytest.mark.live` runs `powershell -File deployment\scripts\smoke.ps1` through `subprocess`, asserts exit code 0 and that a new dated section with all six step results was appended to `docs/spikes/docker-smoke.md`. It fails (never skips) with a message when Docker is missing. It runs only with `pytest -m live`.
     - _Requirements: 15.12, 20.12_
     - _Depends on: 56.4, Phase gate: 54_
-  - [~] 56.6 Run the smoke test and record the results
+  - [ ] 56.6 Run the smoke test and record the results
     - On this machine run `powershell -File deployment\scripts\smoke.ps1` and then `cd backend; .\.venv\Scripts\python.exe -m pytest -m live tests/live/test_docker_smoke.py`. Record the date, environment, commands and results in `docs/spikes/docker-smoke.md`. Where Docker is unavailable (see `docs/spikes/qdrant-mode.md`), write the "Manual verification" section in the same file with the exact steps (build and start the Backend natively, run Qdrant in local mode or from a binary bound to 127.0.0.1, request `/api/health`, run the step-5 connection attempts against the host address, and from a second LAN device `Test-NetConnection <host-lan-ip> -Port 6333`, expecting `TcpTestSucceeded: False`) and the results of performing them, with the date. No skip, skipif, xfail or importorskip is used for this case (Req 15.13, 20.11).
     - _Requirements: 15.12, 15.13, 20.11_
     - _Depends on: 56.4, 56.5, Phase gate: 54_
-  - [~] 56.7 Implement `backend/scripts/download_models.py`
+  - [ ] 56.7 Implement `backend/scripts/download_models.py`
     - A one-time setup script that downloads the embedding model and the PaddleOCR models with `OFFLINE_MODE=false` set explicitly, and refuses to run under `OFFLINE_MODE=true` without the explicit override. Runtime never downloads models (Req 18.8). Document `cd backend; .\.venv\Scripts\python.exe scripts\download_models.py`.
     - Tests (unit): the script clears the offline flags only inside its own process and refuses to run otherwise.
     - _Requirements: 18.8_
     - _Depends on: Phase gate: 54_
 
 - [ ] 57. Optional Cloudflare publication (documentation only)
-  - [~] 57.1 Confirm the static frontend build
+  - [ ] 57.1 Confirm the static frontend build
     - `npm run build` produces a static `dist` with no server runtime; `VITE_API_BASE_URL` is read at build time (changing the backend URL requires a rebuild and redeploy).
     - Tests (Vitest): a build-config test asserts no server entry and no token `VITE_*` variable is read.
     - _Requirements: 15.4, 15.6_
     - _Depends on: Phase gate: 54_
-  - [~] 57.2 Write `deployment/README.md`
+  - [ ] 57.2 Write `deployment/README.md`
     - Compose usage and profiles, Windows named-volume notes (WAL and Qdrant on bind mounts), the native-backend alternative, and an "Optional remote access" section that makes clear Cloudflare is never required (Req 15.14): Pages deploy (`cd frontend; npm run build; npx wrangler pages deploy dist`), the Tunnel setup (outbound only, HTTPS fixes mixed content, `CORS_ALLOWED_ORIGINS` must list the exact Pages origin), the opt-in content-transit exception (Req 18.3), a named Tunnel needs a domain, a quick tunnel URL changes on every start so the frontend must be rebuilt, Cloudflare Access may need a payment method (OI-44, conflicts with Req 17.1), run the Tunnel only with `REMOTE_MODE=true`, and the optional forward-only Worker (Req 15.9). Nothing in the default setup, tests or smoke script installs or calls `wrangler`. Add the `wrangler` entry to `docs/decisions.md` (documentation-only) and the free-tier limits to `docs/licenses.md`.
     - _Requirements: 15.4, 15.5, 15.9, 15.14, 17.3, 18.3, 19.5_
     - _Depends on: 56.2, 57.1, Phase gate: 54_
 
 - [ ] 58. Evaluation harness
-  - [~] 58.1 Implement the metrics module
+  - [ ] 58.1 Implement the metrics module
     - `backend/scripts/metrics.py`: character error rate and word error rate by Levenshtein distance (unclamped, 0.0 or greater, may exceed 1.0) and per-field precision, recall and F1 in [0.0, 1.0] by exact match.
     - Tests (unit): known pairs, empty inputs, values above 1.0.
     - _Requirements: 16.1_
     - _Depends on: Phase gate: 54_
-  - [~] 58.2 Write property test for metrics
+  - [ ] 58.2 Write property test for metrics
     - **Property 38: OCR and extraction evaluation metrics are computed correctly**
     - **Validates: Requirements 16.1**
     - _Depends on: 58.1, Phase gate: 54_
-  - [~] 58.3 Implement `backend/scripts/evaluate.py`
+  - [ ] 58.3 Implement `backend/scripts/evaluate.py`
     - Read documents and ground-truth labels from `data/evaluation`, run the pipeline, compute the metrics and write `docs/evaluation.md` with the OCR metrics, the extraction metrics, the number of documents and the run date and time (overwrite). Abort naming the missing directory or the unlabeled documents and leave any existing report unchanged. Synthetic or anonymized samples only (OI-04). PowerShell: `cd backend; .\.venv\Scripts\python.exe scripts\evaluate.py`.
     - Tests (unit with temporary directories): report content, overwrite, abort on a missing directory, on zero documents and on an unlabeled document.
     - _Requirements: 16.1, 16.2, 16.3_
     - _Depends on: 58.1, Phase gate: 54_
-  - [~] 58.4 Create the initial `docs/evaluation.md`
+  - [ ] 58.4 Create the initial `docs/evaluation.md`
     - A non-empty file describing the dataset layout, the ground-truth format, the metrics and how to run `evaluate.py`; each run overwrites it.
     - _Requirements: 16.2, 16.4_
     - _Depends on: 58.3, Phase gate: 54_
 
 - [ ] 59. Final documentation and license
-  - [~] 59.1 Add the latency measurement script and the manual performance record
+  - [ ] 59.1 Add the latency measurement script and the manual performance record
     - `backend/scripts/measure_latency.py` measures the 95th-percentile latency of `GET /api/health` and `GET /api/documents` while real OCR and LLM jobs run (PowerShell: `.\.venv\Scripts\python.exe scripts\measure_latency.py`) and writes the results with the machine specs to `docs/spikes/performance.md`, together with the real upload, search, delete and health timings.
     - Tests (unit): percentile computation and report formatting.
     - _Requirements: 21.2, 21.6_
     - _Depends on: Phase gate: 54_
-  - [~] 59.2 Complete the README
+  - [ ] 59.2 Complete the README
     - Project description, prerequisites, installation steps, run instructions (PowerShell, `.\.venv\Scripts\python.exe`, `curl.exe`), test commands (the default suite and `-m live`), the optional Cloudflare section with the Req 18.3 exception, and a link to every file under `docs/`.
     - _Requirements: 16.4, 16.5, 18.3_
     - _Depends on: 56.3, 56.4, 57.2, 58.3, Phase gate: 54_
-  - [~] 59.3 Finalize the architecture, API and database docs
+  - [ ] 59.3 Finalize the architecture, API and database docs
     - Bring `docs/architecture.md`, `docs/api.md` and `docs/database.md` up to date with the implemented system: every endpoint (including the page image, `retry`, `ocr` and `GET /api/documents/{id}/jobs`), the error envelope and codes, the Transition_Table, the settings table, the deliberate departures list, and the Compose and port-binding facts.
     - _Requirements: 16.4, 14.10, 24.2_
     - _Depends on: 56.2, 57.2, Phase gate: 54_
-  - [~] 59.4 Add the LICENSE file
+  - [ ] 59.4 Add the LICENSE file
     - The full MIT license text, consistent with the decision in `docs/licenses.md` and with the pypdfium2 license result of `docs/spikes/pypdfium2-license.md` (task 1.3). If that spike recorded an incompatibility, stop and ask the user before writing it.
     - _Requirements: 16.6, 17.6_
     - _Depends on: 1.3, Phase gate: 54_
-  - [~] 59.5 Complete the documentation checks
+  - [ ] 59.5 Complete the documentation checks
     - Extend `tests/unit/test_docs.py`: README, `docs/architecture.md`, `docs/api.md`, `docs/database.md`, `docs/evaluation.md`, `docs/licenses.md`, `docs/decisions.md`, `docs/traceability.md`, `docs/spikes/README.md`, every spike file (including `docs/spikes/docker-smoke.md` and `docs/spikes/performance.md`) and `LICENSE` exist and are non-empty; the README has the required sections and links to each `docs/` file and mentions the Cloudflare exception; LICENSE contains the MIT text; `docs/licenses.md` has a row for every runtime dependency and none is AGPL; `docs/decisions.md` has a `Checkpoint N: APPROVED` line for every checkpoint before the current one.
     - _Requirements: 16.4, 16.5, 16.6, 16.8, 17.6, 20.15_
     - _Depends on: 56.6, 58.4, 59.1, 59.2, 59.3, 59.4, Phase gate: 54_
 
 - [ ] 60. Traceability completeness
-  - [~] 60.1 Complete the traceability matrix and its completeness check
+  - [ ] 60.1 Complete the traceability matrix and its completeness check
     - Fill every remaining row of `docs/traceability.md` (Phase 8 and any gaps) and add a test that every criterion in `requirements.md` maps to at least one existing test id (backend ids from `pytest --collect-only -q`, frontend ids from the `*.test.ts(x)` files), that no row is marked planned or TBD, and that a live-only test is the only mapping only for criteria that need a live service (Req 15.12, 15.13). Run `.\.venv\Scripts\python.exe scripts\check_traceability.py --phase 8`. Update `docs/spikes/README.md` with the final status of every spike including `docker-smoke.md`.
     - _Requirements: 20.13, 20.1, 20.16_
     - _Depends on: 55.1, 56.3, 56.5, 56.7, 57.1, 58.2, 59.5, Phase gate: 54_
 
-- [~] 61. Final checkpoint - Phase 8 complete (full suite and release readiness)
+- [ ] 61. Final checkpoint - Phase 8 complete (full suite and release readiness)
   - Stop and ask the user for approval. Run the full backend and frontend suites and `npm run build` (all exit 0, zero failed, zero skipped). Run the explicit live tests once with Ollama, Qdrant and the models available (`cd backend; .\.venv\Scripts\python.exe -m pytest -m live`, which includes the Docker smoke wrapper) and the smoke script, and confirm `docs/spikes/docker-smoke.md` holds the results. Confirm `check_traceability.py --phase 8` passes and every `docs/licenses.md` row is accepted.
   - Present the results and record `Checkpoint 61: APPROVED <date>` or the requested changes in `docs/decisions.md`.
   - Ensure all tests pass, ask the user if questions arise.

@@ -528,3 +528,83 @@ A new conversation is created only together with its first message pair, after g
 ### Known limitation: Ollama request queueing
 
 All LLM calls go to one local Ollama instance with `OLLAMA_NUM_PARALLEL` left at 1 (see `docs/spikes/model-tag.md`; the value was assumed, not measured). On a CPU-only machine, requests then run one after another or share the cores. A chat question sent while a pipeline job is classifying or extracting waits for that call to finish, and can take longer than `CHAT_TIMEOUT_S`. It then fails with 502 `LLM_UNAVAILABLE` and nothing is stored. Retrying after the job ends works. The app has no priority queue between chat and the pipeline. The 8 tokens/s measured generation speed (section 5) also means long answers use much of the 60 s default.
+
+## 10. Phase 7: workflow agent
+
+### Components
+
+| Part | File | Role |
+|---|---|---|
+| Agent | `backend/app/services/ai/agent.py` | `SimpleAgent.next_stage(DocumentState)` picks the next stage name, or `None` for the decision step. Pure and instant. `decide_escalation` is the single escalation decision (section 6). |
+| Agent runner | `backend/app/services/agent_runner.py` | `run_agent` loops: ask the agent, run the chosen stage body, repeat until the agent returns `None`, then apply the decision. `make_agent_executor` builds the executor for `JobRunner`. |
+| Pipeline | `backend/app/services/pipeline.py` | `_run` delegates to `run_agent` with `SimpleAgent(CONFIDENCE_THRESHOLD)`. `pipeline._decide` applies `decide_escalation` and the final transition. `stage_timeout` and `reset_for_start` are shared with the runner. |
+| Job service | `backend/app/services/job_service.py` | `resume_plan(start_stage)` and `PIPELINE_ORDER`. |
+
+The agent only chooses a stage name. Stage logic stays in the stage modules, retries and timeouts stay in `StageExecutor`, and every status change goes through `StatusTransitionService`. The agent never writes the status.
+
+### Agent decision table
+
+`DocumentState.completed_stages` lists the stages that already ran in this job. A Retry starts at its `start_stage`, so `run_agent` marks every stage before it in `PIPELINE_ORDER` (`preprocessing`, `ocr`, `indexing`, `classification`, `extraction`, `validation`) as completed (`job_service.resume_plan`, Req 23.10). Decisions use `completed_stages`, not outcomes stored by earlier runs. `SimpleAgent.next_stage` returns the first matching row:
+
+| Order | Condition | Next stage |
+|---|---|---|
+| 1 | `preprocessing` not completed | `preprocessing` |
+| 2 | `ocr` not completed | `ocr` |
+| 3 | `indexing` not completed | `indexing`, whatever the later outcomes are. With empty text the stage records `index_status=failed`. |
+| 4 | `classification` not completed | `classification`, also with empty text (the stage records the outcome). |
+| 5 | Classification escalates (`empty_text`, `unclassified`, `low_confidence`) | none: skip extraction and validation, go to the decision step. |
+| 6 | `extraction` not completed | `extraction` |
+| 7 | Extraction status is not missing, `invalid` or `failed`, and `validation` not completed | `validation` |
+| 8 | Otherwise | none: decision step. |
+
+A stage with no registered body is recorded as `skipped`. If the agent returns an unknown or repeated stage, the run ends in FAILED at the current stage.
+
+### Escalation
+
+After the loop (or after a stage returns `escalates_early`), `pipeline._decide` calls `decide_escalation(state, CONFIDENCE_THRESHOLD)` once. There are five review reasons, first match wins (table in section 6): `empty_text`, `unclassified`, `low_confidence`, `extraction_invalid`, `validation_failed`. No reason means COMPLETED. A reason gives NEEDS_REVIEW with `review_reason` and `escalated=true`. `index_status` and technical failures are not inputs, so an indexing failure is FAILED, never a review reason.
+
+`ESCALATION_BUDGET_S` is 5 s (Req 14.3). `run_agent` measures the decision step, stores it in `ctx.state["escalation_s"]` and logs `agent.escalation_slow` as a warning when it takes longer. The limit is measured and logged, not enforced.
+
+### Retry policy
+
+There is one retry mechanism: `StageExecutor.run_stage_with_retry`, used by the agent runner as by the earlier pipeline.
+
+| Item | Behaviour |
+|---|---|
+| Attempts | 1 + `STAGE_MAX_RETRIES` (default 3). Backoff before each retry: 1 s, 2 s, 4 s. |
+| Permanent errors | `PermanentStageError` is not retried. |
+| Per-attempt timeout | `min(stage timeout, remaining job budget)`. Stage timeout is `INDEX_TIMEOUT_S` (120) for indexing and `JOB_BUDGET_S` for the others. The stage bodies apply their own limits inside it: `OCR_PAGE_TIMEOUT_S` (30) per page, `CLASSIFY_TIMEOUT_S` (60), `EXTRACT_TIMEOUT_S` (120). |
+| Job budget | `JOB_BUDGET_S` (600), stored as `deadline_at` at claim. When it is used up, the stage fails with "Job budget of N s exceeded". A backoff longer than the remaining budget also ends the run. |
+| Heartbeat and watchdog | Each attempt and each OCR page refreshes `heartbeat_at`. `JobWatchdog` (every 30 s) fails running jobs past `deadline_at` or without a heartbeat for `STUCK_JOB_S` (120). |
+| Fencing | Writes of a job that is no longer `running` are discarded, so a late worker cannot overwrite a watchdog failure. |
+| Terminal failure | `fail_job` marks the job failed and moves the document PROCESSING to FAILED with `failed_stage` and `last_error`. A stage outcome with `ok=false` and an unexpected exception in `run_agent` take the same path. |
+
+`POST /api/documents/{id}/retry` creates a job with `start_stage=failed_stage`. Earlier stages count as completed, and every stage from there on runs in pipeline order, then the decision.
+
+### Audit
+
+Each accepted transition writes one `audit_log` row through `StatusTransitionService`: previous and new state, actor, reason, `job_id`, and `failed_stage` or `review_reason` where the transition has one. Rejected transitions write nothing. See `docs/database.md`.
+
+### Verified recovery scenarios
+
+Rows 1a to 9 of the design's recovery table (section 23) are verified by `tests/integration/test_recovery_scenarios_phase2.py` to `_phase5.py`. `tests/integration/test_recovery_transition_table.py` maps each row to its scenario tests, re-runs them while capturing every `audit_log` insert, and checks that every captured transition is in `TRANSITIONS`, none goes to PENDING, there is no PENDING to FAILED, and the transition table in this file equals `TRANSITIONS`.
+
+| Row | Scenario | Result | Test module |
+|---|---|---|---|
+| 1a | Backend stopped while a job was running (startup sweep) | FAILED at the job's stage, "Interrupted by backend restart"; Retry resumes there | phase2 |
+| 1b | Queued job of a PENDING document at startup | Stays PENDING, job queued again | phase2 |
+| 2 | Classification technical failure | FAILED, `failed_stage=classification`; Retry reuses OCR and index data | phase3 |
+| 3a | Extraction technical failure | FAILED, `failed_stage=extraction`, a `failed` extraction record; Retry adds a new record | phase3 |
+| 3b | Invalid extraction output | NEEDS_REVIEW, `extraction_invalid`; correct with `POST /review` or re-run `POST /extract` | phase3, phase4 |
+| 4a | OCR failed on every page | FAILED at `preprocessing` (no page rendered) or `ocr`; original kept | phase2 |
+| 4b | OCR failed on some pages | Run continues; the decision gives COMPLETED or NEEDS_REVIEW | phase2 |
+| 5 | Indexing failure (embedder or vector store) | FAILED, `failed_stage=indexing`, `index_status=failed`; keyword search still works; Retry reuses stored chunks | phase5 |
+| 6 | Queue full | 429 `QUEUE_FULL`, nothing stored | phase2 |
+| 7a | Stuck job (budget or no heartbeat) | FAILED at the running stage by the watchdog; late writes discarded | phase2 |
+| 7b | Stage timeout on every attempt | FAILED at that stage after the retries | phase2 |
+| 8 | Delete while PROCESSING | 409, nothing removed | phase2 |
+| 9 | Wrong-status request (review, retry, extract override) | 409 naming the status, no change | phase2, phase3, phase4 |
+
+### Escalation badge (UI)
+
+`frontend/src/components/documents/EscalatedBadge.tsx` shows an informational badge for documents with `escalated=true`, with the `review_reason` as text. It is used in the Review Center queue and detail header and in the Documents list (`DocumentTable.tsx`), next to the status badge. It reads the API fields only and changes no behaviour.
