@@ -1248,7 +1248,7 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
     - _Requirements: 20.13, 20.15, 20.16_
     - _Depends on: 44.1, 45.3, 46.4, 46.5, 47.3, 48.1, Phase gate: 43_
 
-- [-] 49. Checkpoint - Phase 6 complete (RAG and chat)
+- [x] 49. Checkpoint - Phase 6 complete (RAG and chat)
   - Stop and ask the user for approval. Run the full backend and frontend suites (all exit 0, zero failed, zero skipped) and `check_traceability.py --phase 6`.
   - Present the results and record `Checkpoint 49: APPROVED <date>` or the requested changes in `docs/decisions.md`. No Phase 7 task may start until this is recorded.
   - Ensure all tests pass, ask the user if questions arise.
