@@ -1,7 +1,10 @@
 import axios, { AxiosError, type AxiosRequestConfig } from 'axios'
-import { getApiBaseUrl, getRequestTimeoutMs } from '../config'
+import { getApiBaseUrl, getChatTimeoutMs, getRequestTimeoutMs } from '../config'
 import {
   ApiError,
+  type ChatConversation,
+  type ChatRequest,
+  type ChatResponse,
   type DashboardStats,
   type DocumentDetail,
   type DocumentRecord,
@@ -242,6 +245,22 @@ export function getReviewQueue(page = 1, options: RequestOptions = {}): Promise<
 /** POST /api/search. 422 (VALIDATION_ERROR) and 503 (SEARCH_UNAVAILABLE) surface as ApiError. */
 export function search(body: SearchRequest, options: RequestOptions = {}): Promise<SearchResult[]> {
   return apiRequest<SearchResult[]>({ method: 'POST', url: '/api/search', data: body }, options)
+}
+
+/**
+ * POST /api/chat. Uses the chat timeout (VITE_CHAT_TIMEOUT_MS, default 70 s) unless overridden.
+ * 422 (VALIDATION_ERROR), 502 (LLM_UNAVAILABLE) and 503 (SEARCH_UNAVAILABLE) surface as ApiError.
+ */
+export function chat(body: ChatRequest, options: RequestOptions = {}): Promise<ChatResponse> {
+  return apiRequest<ChatResponse>(
+    { method: 'POST', url: '/api/chat', data: body },
+    { timeoutMs: getChatTimeoutMs(), ...options },
+  )
+}
+
+/** GET /api/chat/history. */
+export function getChatHistory(options: RequestOptions = {}): Promise<ChatConversation[]> {
+  return apiRequest<ChatConversation[]>({ method: 'GET', url: '/api/chat/history' }, options)
 }
 
 /** GET /api/documents/{id}/chunks; 404 surfaces as ApiError. */

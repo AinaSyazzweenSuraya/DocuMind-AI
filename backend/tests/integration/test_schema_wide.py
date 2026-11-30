@@ -62,7 +62,28 @@ ROW_BUILDERS: dict[str, str] = {
         "INSERT INTO document_chunks (document_id, page_number, chunk_text, chunk_index, created_at)"
         " VALUES (:doc, 1, 'text', 0, :now)"
     ),
+    "chat_citations": (
+        "INSERT INTO chat_citations (id, message_id, document_id, original_filename, page_number)"
+        " VALUES ('cit-1', 'msg-' || :doc, :doc, 'a.pdf', 1)"
+    ),
 }
+
+# table name -> statements that must run first (parents that do not reference documents); they use :doc
+# and :now only to build ids that stay unique per document.
+PREREQ_BUILDERS: dict[str, list[str]] = {
+    "chat_citations": [
+        "INSERT INTO chat_conversations (id, created_at) VALUES ('conv-' || :doc, :now)",
+        "INSERT INTO chat_messages (id, conversation_id, role, content, created_at)"
+        " VALUES ('msg-' || :doc, 'conv-' || :doc, 'assistant', 'answer', :now)",
+    ],
+}
+
+
+def run_builder(conn, table: str, params: dict, sql: str | None = None) -> None:  # noqa: ANN001
+    """Run the table's prerequisite statements, then its (possibly rewritten) row builder."""
+    for stmt in PREREQ_BUILDERS.get(table, []):
+        conn.execute(text(stmt), params)
+    conn.execute(text(sql or ROW_BUILDERS[table]), params)
 
 
 def _child_tables(conn) -> list[str]:  # noqa: ANN001
@@ -110,7 +131,7 @@ def test_foreign_keys_enforced():
         with db.engine.connect() as c:
             with pytest.raises(IntegrityError):
                 # No parent document exists, so every child insert must be rejected.
-                c.execute(text(ROW_BUILDERS[table]), {"doc": "missing-doc", "now": NOW})
+                run_builder(c, table, {"doc": "missing-doc", "now": NOW})
             c.rollback()
 
 
@@ -121,7 +142,7 @@ def test_delete_document_cascades_through_every_child_table():
         _require_builders(tables)
         _insert_document(c)
         for table in tables:
-            c.execute(text(ROW_BUILDERS[table]), {"doc": DOC_ID, "now": NOW})
+            run_builder(c, table, {"doc": DOC_ID, "now": NOW})
         for table in tables:
             assert _count(c, table) == 1, f"setup row missing in {table}"
     with db.engine.begin() as c:

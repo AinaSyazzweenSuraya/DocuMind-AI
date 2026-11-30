@@ -2,6 +2,8 @@ import { AxiosError, type AxiosResponse, type InternalAxiosRequestConfig } from 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   API_TOKEN_KEY,
+  chat,
+  getChatHistory,
   deleteDocument,
   extractDocument,
   fetchBlob,
@@ -305,6 +307,38 @@ describe('search and chunks calls', () => {
     expect(seen[0].method).toBe('post')
     expect(seen[0].url).toBe('/api/search')
     expect(JSON.parse(seen[0].data as string)).toEqual({ query: 'invoice', mode: 'hybrid' })
+  })
+
+  it('chat posts to /api/chat with the 70 s timeout while other calls keep 30 s', async () => {
+    const reply = {
+      answer: 'A',
+      citations: [{ document_id: 'd1', original_filename: 'a.pdf', page_number: 2 }],
+      conversation_id: 'c1',
+    }
+    useAdapter(respond(200, reply))
+    await expect(chat({ question: 'q', conversation_id: 'c1' })).resolves.toEqual(reply)
+    await getChatHistory()
+    await getHealth()
+    expect(seen[0].url).toBe('/api/chat')
+    expect(seen[0].method).toBe('post')
+    expect(JSON.parse(seen[0].data as string)).toEqual({ question: 'q', conversation_id: 'c1' })
+    expect(seen[0].timeout).toBe(70000)
+    expect(seen[1].url).toBe('/api/chat/history')
+    expect(seen[1].timeout).toBe(30000)
+    expect(seen[2].timeout).toBe(30000)
+  })
+
+  it('chat maps 422, 502 LLM_UNAVAILABLE and 503 SEARCH_UNAVAILABLE and times out as TIMEOUT', async () => {
+    useAdapter(respond(422, { error: { code: 'VALIDATION_ERROR', message: 'bad', fields: { question: 'too long' } } }))
+    expect(await chat({ question: '' }).catch((e) => e)).toMatchObject({ status: 422, fields: { question: 'too long' } })
+    useAdapter(respond(502, { error: { code: 'LLM_UNAVAILABLE', message: 'LLM down' } }))
+    expect(await chat({ question: 'x' }).catch((e) => e)).toMatchObject({ status: 502, code: 'LLM_UNAVAILABLE' })
+    useAdapter(respond(503, { error: { code: 'SEARCH_UNAVAILABLE', message: 'no search' } }))
+    expect(await chat({ question: 'x' }).catch((e) => e)).toMatchObject({ status: 503, code: 'SEARCH_UNAVAILABLE' })
+    useAdapter(async (config) => {
+      throw new AxiosError('timeout', 'ECONNABORTED', config)
+    })
+    expect(await chat({ question: 'x' }).catch((e) => e)).toMatchObject({ code: 'TIMEOUT' })
   })
 
   it('getChunks requests the document chunks path', async () => {

@@ -161,6 +161,38 @@ export const REVIEW_QUEUE_PAGE_SIZE = 50
 
 export type SearchMode = 'keyword' | 'semantic' | 'hybrid'
 
+/** Body of POST /api/chat. `question` is 1-2000 characters. */
+export interface ChatRequest {
+  question: string
+  conversation_id?: string
+}
+
+export interface Citation {
+  document_id: string
+  original_filename: string
+  page_number: number
+}
+
+export interface ChatResponse {
+  answer: string
+  citations: Citation[]
+  conversation_id?: string
+}
+
+/** One stored message of GET /api/chat/history. */
+export interface ChatHistoryMessage {
+  role: 'user' | 'assistant'
+  content: string
+  citations?: Citation[]
+  created_at?: string
+}
+
+export interface ChatConversation {
+  conversation_id: string
+  created_at?: string
+  messages: ChatHistoryMessage[]
+}
+
 /** Body of POST /api/search. */
 export interface SearchRequest {
   query: string

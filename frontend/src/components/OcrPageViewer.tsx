@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchPageImage } from '../services/api'
 import type { OcrPageRecord } from '../services/types'
 
@@ -52,18 +52,38 @@ function PageImage({ documentId, page }: { documentId: string; page: number }) {
   )
 }
 
-export function OcrPageViewer({ documentId, pages }: { documentId: string; pages: OcrPageRecord[] }) {
+function PageSection({ selected, ...props }: { selected: boolean } & React.ComponentProps<'section'>) {
+  const ref = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (selected) ref.current?.scrollIntoView?.({ block: 'start' })
+  }, [selected])
+  return <section ref={ref} {...props} />
+}
+
+export function OcrPageViewer({
+  documentId,
+  pages,
+  selectedPage,
+}: {
+  documentId: string
+  pages: OcrPageRecord[]
+  selectedPage?: number | null
+}) {
   const sorted = [...pages].sort((a, b) => a.page_number - b.page_number)
   if (sorted.length === 0) return <p className="text-gray-600">No OCR results yet.</p>
   return (
     <div className="space-y-4">
       {sorted.map((p) => {
         const isFailed = p.status === 'failed'
+        const selected = selectedPage === p.page_number
         return (
-          <section
+          <PageSection
             key={p.page_number}
+            selected={selected}
             data-testid={`ocr-page-${p.page_number}`}
-            className="space-y-2 rounded border p-3"
+            data-selected={selected ? 'true' : undefined}
+            aria-current={selected ? 'page' : undefined}
+            className={`space-y-2 rounded border p-3 ${selected ? 'border-blue-600 bg-blue-50 ring-2 ring-blue-400' : ''}`}
           >
             <h3 className="font-semibold">Page {p.page_number}</h3>
             {isFailed ? (
@@ -74,7 +94,7 @@ export function OcrPageViewer({ documentId, pages }: { documentId: string; pages
               <pre className="whitespace-pre-wrap text-sm">{p.text ?? ''}</pre>
             )}
             <PageImage documentId={documentId} page={p.page_number} />
-          </section>
+          </PageSection>
         )
       })}
     </div>

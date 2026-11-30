@@ -28,6 +28,7 @@ from app.models import extraction_record as _extraction_record  # noqa: E402,F40
 from app.models import validation_result as _validation_result  # noqa: E402,F401
 from app.models import review_record as _review_record  # noqa: E402,F401
 from app.models import document_chunk as _document_chunk  # noqa: E402,F401
+from app.models import chat as _chat  # noqa: E402,F401
 
 target_metadata = Base.metadata
 

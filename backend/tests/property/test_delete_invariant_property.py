@@ -20,7 +20,7 @@ from app.services.deletion_registry import DeletionRegistry
 from app.services.document_service import delete_document
 from tests.fixtures.db import new_test_db
 from tests.fixtures.fakes import InMemoryVectorStore
-from tests.integration.test_schema_wide import NOW, ROW_BUILDERS
+from tests.integration.test_schema_wide import NOW, ROW_BUILDERS, run_builder
 
 pytestmark = pytest.mark.property
 
@@ -112,7 +112,7 @@ def test_delete_leaves_no_trace_and_no_effect_on_others(chunks, vectors, images,
                                 {"doc": d, "t": f"{d} chunk {i}", "i": i, "now": NOW},
                             )
                     else:
-                        c.execute(text(_builder_sql(t)), {"doc": d, "now": NOW, "rid": f"{t}-{d}"})
+                        run_builder(c, t, {"doc": d, "now": NOW, "rid": f"{t}-{d}"}, sql=_builder_sql(t))
                 (data / "uploads" / f"{d}.pdf").write_bytes(payload + d.encode())
                 (data / "extracted" / f"{d}.json").write_bytes(b"{" + payload.hex().encode() + b"}")
                 if images:

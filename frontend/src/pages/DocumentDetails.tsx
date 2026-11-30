@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { JobStatusPanel } from '../components/JobStatusPanel'
 import { LoadingSpinner } from '../components/LoadingSpinner'
@@ -141,6 +141,10 @@ function ExtractionSection({ extraction }: { extraction: ExtractionRecord | null
 
 export default function DocumentDetails() {
   const { id } = useParams<{ id: string }>()
+  const [searchParams] = useSearchParams()
+  const pageParam = searchParams.get('page')
+  const parsedPage = pageParam !== null && /^\d+$/.test(pageParam) ? Number(pageParam) : NaN
+  const selectedPage = Number.isInteger(parsedPage) && parsedPage >= 1 ? parsedPage : null
   const { document: doc, error, resume } = usePolling(id)
   const [actionError, setActionError] = useState<string | null>(null)
   const status = doc?.status
@@ -268,7 +272,7 @@ export default function DocumentDetails() {
           Open the Review Center
         </Link>
       )}
-      <OcrPageViewer documentId={doc.id} pages={doc.ocr_results ?? []} />
+      <OcrPageViewer documentId={doc.id} pages={doc.ocr_results ?? []} selectedPage={selectedPage} />
     </div>
   )
 }

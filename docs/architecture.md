@@ -462,3 +462,69 @@ stateDiagram-v2
 | APPROVED to PROCESSING | `POST /ocr` or `POST /extract` route | Re-run. |
 
 For a standalone `POST /validate` on a document with no permitted route to NEEDS_REVIEW (APPROVED, PROCESSING, FAILED, PENDING), results are stored and the status stays unchanged.
+
+## 9. Phase 6: chat (RAG)
+
+### Components
+
+| Part | File | Role |
+|---|---|---|
+| Route | `backend/app/api/routes_chat.py` | `POST /api/chat` and `GET /api/chat/history`. See `docs/api.md`. |
+| Service | `backend/app/services/rag_service.py` | `ask`: validates the question, checks the conversation, retrieves, generates, maps citations, stores the pair. |
+| RAG stage | `backend/app/services/ai/rag.py` (`OllamaRag`, `map_citations`) | Builds the prompt from the retrieved chunks, calls Ollama, parses the reply. |
+| Prompt | `backend/app/services/ai/prompts/` (`rag_answer`) | Numbered context and the JSON reply format. |
+| Repository | `backend/app/repositories/chat_repo.py` | Conversations, message pairs and citations. Tables in `docs/database.md`. |
+| UI | `frontend/src/pages/Chat.tsx`, `frontend/src/hooks/useChat.ts` | Calls the API through `services/api.ts`; request timeout `VITE_CHAT_TIMEOUT_MS`. |
+
+### RAG flow
+
+```mermaid
+sequenceDiagram
+    participant U as Chat page
+    participant API as POST /api/chat
+    participant S as rag_service.ask
+    participant R as HybridRetriever
+    participant L as OllamaRag (Ollama)
+    participant DB as SQLite (chat_*)
+    U->>API: {question, conversation_id?}
+    API->>S: ask(...)
+    S->>S: validate question (422), check conversation (404)
+    S->>R: search(question, hybrid, 5)
+    R-->>S: up to 5 chunks (503 SEARCH_UNAVAILABLE on failure)
+    alt no chunks
+        S->>S: refusal text, no citations
+    else chunks found
+        S->>L: question + numbered chunks, CHAT_TIMEOUT_S
+        L-->>S: answer + used_chunk_indices (502 LLM_UNAVAILABLE on failure)
+        S->>S: map indices to citations
+    end
+    S->>DB: one transaction: conversation if new, user message, assistant message, citations
+    S-->>API: answer, citations, conversation_id
+    API-->>U: 200
+```
+
+### Grounded answers and refusal
+
+- Retrieval uses only the current question: a hybrid search (section 8) that keeps the top 5 chunks. Earlier messages of the conversation are stored and shown in the history but are not sent to the model and are not evidence.
+- The prompt lists the chunks as numbered context, starting at 1. The model replies with JSON `{"answer": "...", "used_chunk_indices": [...]}`. The parser also accepts the key `used_context`. A reply that is not a JSON object with a string `answer` gets one repair re-prompt; after that it raises `LlmUnavailable`.
+- Refusal: the answer is exactly `The documents do not contain the answer.` when the search returns no chunks, when the model itself answers with that text, or when none of the claimed indices is a valid citation. A refusal has no citations, returns 200 and is stored like any other answer.
+- The model is told to answer from the context only. The code does not check the answer text against the chunks; the guarantee is that every returned citation points to a chunk that was retrieved for this question.
+
+### Citations
+
+`used_chunk_indices` are 1-based positions in the numbered context. The code ignores anything that is not an integer within 1 to the number of retrieved chunks (booleans included). Valid hits are deduplicated by `(document_id, page_number)` in first-claim order and capped at 5 (`MAX_CITATIONS`). Each citation carries `document_id`, `original_filename` and `page_number`. The page number is the chunk's page and is 1-based like the page image route.
+
+### Failure behaviour
+
+| Failure | Response | Stored |
+|---|---|---|
+| Invalid question | 422 `VALIDATION_ERROR` | Nothing |
+| Unknown `conversation_id` | 404 `NOT_FOUND` | Nothing |
+| Embedder or vector store failure in the retrieval | 503 `SEARCH_UNAVAILABLE` | Nothing |
+| Ollama unreachable, error, timeout (`CHAT_TIMEOUT_S`) or unparsable reply | 502 `LLM_UNAVAILABLE` | Nothing |
+
+A new conversation is created only together with its first message pair, after generation succeeded. If the database write fails, it is rolled back.
+
+### Known limitation: Ollama request queueing
+
+All LLM calls go to one local Ollama instance with `OLLAMA_NUM_PARALLEL` left at 1 (see `docs/spikes/model-tag.md`; the value was assumed, not measured). On a CPU-only machine, requests then run one after another or share the cores. A chat question sent while a pipeline job is classifying or extracting waits for that call to finish, and can take longer than `CHAT_TIMEOUT_S`. It then fails with 502 `LLM_UNAVAILABLE` and nothing is stored. Retrying after the job ends works. The app has no priority queue between chat and the pipeline. The 8 tokens/s measured generation speed (section 5) also means long answers use much of the 60 s default.

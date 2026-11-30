@@ -1,6 +1,6 @@
 # Database
 
-Status: Phase 5. This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0008` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
+Status: Phase 6. This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0009` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
 
 ## Overview
 
@@ -23,6 +23,7 @@ Status: Phase 5. This file documents the schema as implemented by the models in 
 | `0006_review_chunks` | `review_records`, `document_chunks` |
 | `0007_job_start_stages` | Widens the `processing_jobs.start_stage` CHECK to every pipeline stage |
 | `0008_chunks_fts` | FTS5 table `chunks_fts` and the triggers `document_chunks_ai`, `document_chunks_ad`, `document_chunks_au` |
+| `0009_chat` | `chat_conversations`, `chat_messages`, `chat_citations` |
 
 ## ERD
 
@@ -35,9 +36,12 @@ erDiagram
     documents ||--o{ document_chunks : "document_id"
     documents ||--o{ processing_jobs : "document_id"
     documents ||--o{ audit_log : "document_id"
+    documents ||--o{ chat_citations : "document_id"
+    chat_conversations ||--o{ chat_messages : "conversation_id"
+    chat_messages ||--o{ chat_citations : "message_id"
 ```
 
-Every child table references `documents.id` with `ON DELETE CASCADE`. `audit_log.job_id` is a plain column, not a foreign key.
+Every child table references its parent with `ON DELETE CASCADE`. `audit_log.job_id` is a plain column, not a foreign key.
 
 ## Blueprint tables
 
@@ -224,6 +228,47 @@ Search uses `bm25(chunks_fts)` (negative, lower is better) joined to `document_c
 
 Effect on search: keyword search ignores `index_status` completely. Semantic and hybrid search leave out the vectors of documents that are `failed`, and hybrid still returns their keyword hits. A failure before the SQLite commit does not change `index_status`; the previous value stays.
 
+## Chat tables (Phase 6)
+
+Created by migration `0009_chat`; models in `backend/app/models/chat.py`, access through `backend/app/repositories/chat_repo.py`. Written only by `POST /api/chat` after a successful answer, in one transaction, so a failed request leaves no rows. Read by `GET /api/chat/history`.
+
+### chat_conversations
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | text | no | Primary key |
+| `created_at` | text (UTC) | no | |
+
+### chat_messages
+
+Each question creates a `user` row and its answer an `assistant` row.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | text | no | Primary key |
+| `conversation_id` | text | no | FK to `chat_conversations.id`, cascade |
+| `role` | text | no | `user` or `assistant` (`ck_chat_messages_role`) |
+| `content` | text | no | |
+| `created_at` | text (UTC) | no | |
+
+Index: `ix_chat_messages_conversation_id_created_at` on `(conversation_id, created_at)`.
+
+### chat_citations
+
+Only `assistant` messages have citations. A refusal has none.
+
+| Column | Type | Null | Notes |
+|---|---|---|---|
+| `id` | text | no | Primary key |
+| `message_id` | text | no | FK to `chat_messages.id`, cascade |
+| `document_id` | text | no | FK to `documents.id`, cascade |
+| `original_filename` | text | no | Copied at answer time |
+| `page_number` | integer | no | `>= 1` (`ck_chat_citations_page_number`) |
+
+Indexes: `ix_chat_citations_message_id`, `ix_chat_citations_document_id`.
+
+Deleting a document removes its `chat_citations` rows through the cascade. The messages stay and show with fewer (or no) citations. Deleting a conversation removes its messages and their citations.
+
 ## Additions to the Blueprint
 
 ### processing_jobs
@@ -274,7 +319,7 @@ Beyond the original Blueprint columns, `documents` carries: `failed_stage`, `las
 
 ## Cascade and deletion order
 
-Deleting a `documents` row cascades to all seven child tables (`ocr_results`, `extraction_records`, `validation_results`, `review_records`, `document_chunks`, `processing_jobs`, `audit_log`), because foreign keys are enforced on every connection.
+Deleting a `documents` row cascades to all seven child tables (`ocr_results`, `extraction_records`, `validation_results`, `review_records`, `document_chunks`, `processing_jobs`, `audit_log`) and to `chat_citations`, because foreign keys are enforced on every connection.
 
 The delete flow (design 8, document deletion) runs in this order:
 

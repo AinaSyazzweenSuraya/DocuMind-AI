@@ -115,3 +115,15 @@ No Phase 1 decision changed. The embedding and Qdrant spikes were reused as deci
 - All rows owned by Phase 5 and all rows marked `deferred: phase 5` have real test ids and status `verified`: 9.1 to 9.11, 10.1 to 10.12, 14.13, 23.12 and 23.14. `check_traceability.py --phase 5` exits 0.
 - Backend ids come from `pytest --collect-only -q`. Frontend ids come from `SearchPanel.test.tsx` and `api.test.ts`.
 - Rows whose behaviour arrives later keep `deferred: phase N`: 11.1 and 11.5 to phase 6; 14.1, 14.7, 18.1 and 18.3 to phase 7; 15.1, 15.8, 16.4 to 16.6, 18.6, 20.1, 20.5 and 21.6 to phase 8.
+
+## Phase 6 outcomes (task 48.2)
+No new spike in Phase 6. No Phase 1 decision changed. Chat uses the model from `model-tag.md` (`OLLAMA_MODEL=qwen3:4b-instruct`) on the same local Ollama client as extraction.
+
+| Item | Outcome |
+|---|---|
+| `OLLAMA_NUM_PARALLEL` | Still not measured. `model-tag.md` records only an assumption: on a CPU-only machine parallel requests share cores, so chat during extraction slows both. The default stays 1. A chat request issued during an extraction can wait inside Ollama, and `CHAT_TIMEOUT_S` turns that wait into the Req 11.5 error (see `architecture.md`). Measuring it remains an open item for a later spike. |
+
+## Traceability after Phase 6
+- All rows owned by Phase 6 and the two rows marked `deferred: phase 6` (11.1 to 11.8) have real test ids and status `verified`. `check_traceability.py --phase 6` exits 0.
+- Backend ids: `test_chat_endpoint.py`, `test_chat_flow_integration.py`, `test_rag_service.py`, `test_chat_repo.py`, `test_ollama_rag.py`, `test_chat_validation_property.py` (Property 24), `test_rag_citations_property.py` (Property 23). Frontend ids: `api.test.ts`, `Chat.test.tsx`, `CitationList.test.tsx`.
+- Rows whose behaviour arrives later keep `deferred: phase N`: 14.1, 14.7, 18.1 and 18.3 to phase 7; 15.1, 15.8, 16.4 to 16.6, 18.6, 20.1, 20.5 and 21.6 to phase 8.

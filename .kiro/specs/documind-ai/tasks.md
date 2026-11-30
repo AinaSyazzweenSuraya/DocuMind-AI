@@ -1173,82 +1173,82 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
 
 ### Phase 6: RAG and Chat
 
-- [ ] 44. Chat persistence
-  - [~] 44.1 Add the chat tables, migration and repositories
+- [x] 44. Chat persistence
+  - [x] 44.1 Add the chat tables, migration and repositories
     - Models and an Alembic migration (after the FTS5 migration, keeping one head) for `chat_conversations`, `chat_messages` and `chat_citations` (a citation stores `original_filename`; FKs cascade, and citations cascade on document delete). Repositories create a message pair with citations and list history chronologically. Re-run the Property 5 test (task 17.6) so its schema discovery covers the new tables and add seed rows for them.
     - Tests (integration): create and list, cascade on document delete, history order.
     - _Requirements: 11.3, 11.6, 2.6_
     - _Depends on: Phase gate: 43_
 
-- [ ] 45. RAG generation
-  - [~] 45.1 Implement the RAG generator
+- [x] 45. RAG generation
+  - [x] 45.1 Implement the RAG generator
     - `services/ai/rag.py` (`OllamaRag`): build the 1-based numbered-context prompt (`[1] (doc, page) text`), call Ollama within `CHAT_TIMEOUT_S` (default 60), parse `{answer, used_context}`. The canonical refusal text is `The documents do not contain the answer.` It uses only the retrieved chunks as context and no external API.
     - Tests (unit with `FakeOllamaClient`): prompt numbering from 1, parsing, malformed JSON handling, a timeout maps to `LlmUnavailable`.
     - _Requirements: 11.1, 11.3, 11.8_
     - _Depends on: Phase gate: 43_
-  - [~] 45.2 Implement citation mapping
+  - [x] 45.2 Implement citation mapping
     - `map_citations(used, retrieved, names)`: 1-based numbers; out-of-range numbers (0, negative, too large) are ignored and never wrapped; deduplicated by `(document_id, page_number)` in first-claim order; at most 5. The service returns the refusal with an empty list when no chunks were retrieved, the answer equals the refusal phrase after trim and casefold, or no claimed number is valid.
     - Tests (unit): each rule, 0 and negative numbers, duplicates and same-page chunks, the 5-citation cap.
     - _Requirements: 11.3, 11.4_
     - _Depends on: 45.1, Phase gate: 43_
-  - [~] 45.3 Write property test for citations
+  - [x] 45.3 Write property test for citations
     - **Property 23: RAG citations are 1-based, match claimed usage, are deduplicated, and never exceed 5**
     - **Validates: Requirements 11.3, 11.4**
     - _Depends on: 45.2, Phase gate: 43_
 
-- [ ] 46. Chat endpoints
-  - [~] 46.1 Implement the RAG service
+- [x] 46. Chat endpoints
+  - [x] 46.1 Implement the RAG service
     - `rag_service.py`: validate the question (1..2000, whitespace-only rejected) before any LLM call; retrieve up to 5 chunks through `HybridRetriever` (hybrid mode); no chunks gives the refusal with no LLM call; generate, map citations, and store the message pair and citations only on success; any LLM failure or timeout returns `LLM_UNAVAILABLE` with no partial answer and stores nothing.
     - Tests (integration with fakes): the no-chunks refusal makes zero LLM calls, success stores messages and citations, a failure leaves the history unchanged.
     - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.5, 11.8_
     - _Depends on: 44.1, 45.2, Phase gate: 43_
-  - [~] 46.2 Implement `POST /api/chat`
+  - [x] 46.2 Implement `POST /api/chat`
     - `routes_chat.py` with `ChatRequest` (question 1..2000), synchronous within `CHAT_TIMEOUT_S`, 200 `{answer, citations}`, 422 for invalid questions, 502 `LLM_UNAVAILABLE`.
     - Tests (API and validation): empty, whitespace-only and 2,001-character questions never call the LLM.
     - _Requirements: 11.1, 11.2, 11.5_
     - _Depends on: 46.1, Phase gate: 43_
-  - [~] 46.3 Implement `GET /api/chat/history`
+  - [x] 46.3 Implement `GET /api/chat/history`
     - Conversations and messages in chronological order with their citations (same router file as task 46.2).
     - Tests (API): order, citation fields.
     - _Requirements: 11.6_
     - _Depends on: 44.1, 46.2, Phase gate: 43_
-  - [~] 46.4 Write property test for chat input validation
+  - [x] 46.4 Write property test for chat input validation
     - **Property 24: Chat input validation rejects invalid questions without invoking the LLM**
     - **Validates: Requirements 11.2, 11.5**
     - _Depends on: 46.2, Phase gate: 43_
-  - [~] 46.5 Write the chat integration tests
+  - [x] 46.5 Write the chat integration tests
     - The no-chunks refusal, an LLM timeout leaves the history unchanged, an answer with no valid citation becomes the refusal, the 5-citation cap with duplicates removed, and the Local_LLM is the only generation backend.
     - _Requirements: 11.3, 11.4, 11.5, 11.8, 20.1_
     - _Depends on: 46.3, Phase gate: 43_
 
-- [ ] 47. Frontend: chat
-  - [~] 47.1 Add `chat` and `getChatHistory` to `api.ts`
+- [x] 47. Frontend: chat
+  - [x] 47.1 Add `chat` and `getChatHistory` to `api.ts`
     - `chat` uses a per-call timeout override of `VITE_CHAT_TIMEOUT_MS` (default `CHAT_TIMEOUT_S` + 10 s, so the backend error arrives before the browser aborts). Types `ChatRequest`, `ChatResponse`, `Citation`.
     - Tests (mocked fetch, fake timers): chat uses the longer timeout while other calls keep 30 s.
     - _Requirements: 11.1, 12.2, 12.5_
     - _Depends on: Phase gate: 43_
-  - [~] 47.2 Implement the Chat page and `useChat`
+  - [x] 47.2 Implement the Chat page and `useChat`
     - Chronological messages (each question and answer a separate message), an input with length-limit feedback, loading and error with retry, history loaded on mount.
     - Tests: message order, length-limit feedback, an error keeps the messages, retry.
     - _Requirements: 11.6, 12.5, 12.6_
     - _Depends on: 47.1, Phase gate: 43_
-  - [~] 47.3 Implement `CitationList` with navigation to the cited page
+  - [x] 47.3 Implement `CitationList` with navigation to the cited page
     - Selecting a citation navigates to `/documents/:id?page=N` (N is 1-based). `DocumentDetails` reads the `page` query parameter, shows that page's text and Display_Image (through `fetchPageImage`) and highlights it.
     - Tests: the citation list under each answer, the navigation target, the page highlighted.
     - _Requirements: 11.3, 11.7, 12.9_
     - _Depends on: 47.2, Phase gate: 43_
 
-- [ ] 48. Phase 6 documentation and traceability
-  - [~] 48.1 Update docs for Phase 6
+- [x] 48. Phase 6 documentation and traceability
+  - [x] 48.1 Update docs for Phase 6
     - `docs/api.md` (chat, history, the 502 code, `CHAT_TIMEOUT_S`), `docs/database.md` (chat tables), `docs/architecture.md` (RAG flow, grounded refusal, 1-based citations, the Ollama request-queueing limitation). Add changed files to the docs test list.
     - _Requirements: 16.4_
     - _Depends on: 46.3, Phase gate: 43_
-  - [~] 48.2 Update the traceability matrix and spike results for Phase 6
+  - [x] 48.2 Update the traceability matrix and spike results for Phase 6
     - Fill the Phase 6 rows of `docs/traceability.md`, run `.\.venv\Scripts\python.exe scripts\check_traceability.py --phase 6`, and update `docs/spikes/README.md` (no new spike in this phase; state that explicitly, and note the measured `OLLAMA_NUM_PARALLEL` finding from `docs/spikes/model-tag.md`).
     - _Requirements: 20.13, 20.15, 20.16_
     - _Depends on: 44.1, 45.3, 46.4, 46.5, 47.3, 48.1, Phase gate: 43_
 
-- [~] 49. Checkpoint - Phase 6 complete (RAG and chat)
+- [-] 49. Checkpoint - Phase 6 complete (RAG and chat)
   - Stop and ask the user for approval. Run the full backend and frontend suites (all exit 0, zero failed, zero skipped) and `check_traceability.py --phase 6`.
   - Present the results and record `Checkpoint 49: APPROVED <date>` or the requested changes in `docs/decisions.md`. No Phase 7 task may start until this is recorded.
   - Ensure all tests pass, ask the user if questions arise.
