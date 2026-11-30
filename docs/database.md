@@ -1,6 +1,6 @@
 # Database
 
-Status: Phase 3. This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0006` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
+Status: Phase 4. This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0006` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
 
 ## Overview
 
@@ -129,7 +129,7 @@ Phase 3 writes (`backend/app/services/extraction_service.py`):
 
 ### validation_results
 
-Holds the latest validation run only: a run replaces the document's rows in one savepoint.
+Holds the latest validation run only: a run replaces the document's rows in one savepoint. Writers: `POST /validate`, the `validation` pipeline stage and a review submission (which re-runs the Validator on the reviewed data). Rule names are `required_fields`, `date_validity`, `numeric_validity`, `duplicate` and `total_consistency` (invoice only); a rule that cannot run is stored under its function name with a "cannot run" detail. A passing rule has `details = ''`. No row is created when `POST /validate` returns 409.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
@@ -144,7 +144,15 @@ Index: `ix_validation_results_document_id_validation_rule` on `(document_id, val
 
 ### review_records
 
-Many rows per document (review history).
+Many rows per document (review history). Rows are added by `POST /review` and never updated.
+
+Field rules:
+
+- `reviewer_status` is `approved` or `corrected` (the request value).
+- `corrected_json` is the submitted object, or NULL when the review sent none. It is the first choice for validation input (latest non-null by `reviewed_at`; see OI-53 in `docs/decisions.md`). `extraction_records.extracted_json` is never changed by a review.
+- `document_type_override` is set only when the document was `unclassified` or had a NULL type. The same transaction writes the type to `documents.document_type` and sets `classification_confidence` to NULL.
+- `acknowledgements` is a list of `{rule, reason}`, empty when none. Only non-data rules can be acknowledged (today `duplicate`), the rule must be failing at that moment, and `reason` is not blank.
+- A review that leaves no unacknowledged failing rule moves the document to `APPROVED` after the commit; otherwise the row is kept and the document stays `NEEDS_REVIEW`.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|

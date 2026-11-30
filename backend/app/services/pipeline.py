@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.logging import log_event
 from app.models.document import Document
-from app.repositories import extraction_records_repo, ocr_results_repo
+from app.repositories import extraction_records_repo, ocr_results_repo, validation_results_repo
 from app.services import job_service
 from app.services.ai.agent import DocumentState, decide_escalation
 from app.services.job_runner import ClaimedJob, JobRunner
@@ -84,10 +84,14 @@ def _snapshot(s: Session, document_id: str) -> DocumentState:
         r.extracted_text or "" for r in ocr_results_repo.list_by_document(s, document_id) if r.status == "completed"
     )
     record = extraction_records_repo.latest(s, document_id)
+    failures = tuple(
+        r.validation_rule for r in validation_results_repo.list_by_document(s, document_id) if r.result == "fail"
+    )
     return DocumentState(
         document_id=document_id, status=doc.status, document_type=doc.document_type,
         classification_confidence=doc.classification_confidence, ocr_text=text,
         extraction_status=record.extraction_status if record is not None else None,
+        validation_failed=bool(failures), validation_failures=failures,
     )
 
 

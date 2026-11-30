@@ -9,7 +9,10 @@ import {
   type HealthStatus,
   type JobAccepted,
   type JobStatus,
+  type ReviewResponse,
+  type ReviewSubmission,
   type UploadResult,
+  type ValidationResultRecord,
 } from './types'
 
 export const API_TOKEN_KEY = 'documind.apiToken'
@@ -209,4 +212,26 @@ export function fetchPageImage(
 ): Promise<string> {
   const query = opts.variant ? `?variant=${opts.variant}` : ''
   return fetchBlob(docUrl(id, `/pages/${page}/image${query}`), options)
+}
+
+/** Runs validation synchronously. 409 ("no extraction available") surfaces as ApiError. */
+export function validateDocument(id: string, options: RequestOptions = {}): Promise<ValidationResultRecord[]> {
+  return apiRequest<ValidationResultRecord[]>({ method: 'POST', url: docUrl(id, '/validate') }, options)
+}
+
+/**
+ * Submits a review. 409 (status is not NEEDS_REVIEW; the message names the current status) and
+ * 422 (per-field errors in ApiError.fields, bad acknowledgements) surface as ApiError.
+ */
+export function submitReview(
+  id: string,
+  body: ReviewSubmission,
+  options: RequestOptions = {},
+): Promise<ReviewResponse> {
+  return apiRequest<ReviewResponse>({ method: 'POST', url: docUrl(id, '/review'), data: body }, options)
+}
+
+/** NEEDS_REVIEW documents, oldest first, 50 per page. `page` is 1-based and sent as ?page=. */
+export function getReviewQueue(page = 1, options: RequestOptions = {}): Promise<DocumentRecord[]> {
+  return apiRequest<DocumentRecord[]>({ method: 'GET', url: '/api/review-queue', params: { page } }, options)
 }

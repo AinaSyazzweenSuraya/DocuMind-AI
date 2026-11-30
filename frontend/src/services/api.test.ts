@@ -10,7 +10,10 @@ import {
   getDocument,
   getHealth,
   getJob,
+  getReviewQueue,
   http,
+  submitReview,
+  validateDocument,
   listDocumentJobs,
   listDocuments,
   retryDocument,
@@ -227,5 +230,63 @@ describe('extractDocument', () => {
       code: 'DOCUMENT_NOT_ELIGIBLE',
       status: 422,
     })
+  })
+})
+
+describe('review and validation calls', () => {
+  it('validateDocument posts to /validate and returns the results', async () => {
+    const results = [{ validation_rule: 'duplicate', result: 'fail', details: 'dup' }]
+    useAdapter(respond(200, results))
+    await expect(validateDocument('d1')).resolves.toEqual(results)
+    expect(seen[0].method).toBe('post')
+    expect(seen[0].url).toBe('/api/documents/d1/validate')
+  })
+
+  it('validateDocument surfaces 409 "no extraction available"', async () => {
+    useAdapter(respond(409, { error: { code: 'CONFLICT', message: 'no extraction available' } }))
+    expect(await validateDocument('d1').catch((e) => e)).toMatchObject({
+      code: 'CONFLICT',
+      status: 409,
+      message: 'no extraction available',
+    })
+  })
+
+  it('submitReview posts the override and acknowledgements as the body', async () => {
+    useAdapter(respond(200, { id: 'r1', reviewer_status: 'corrected', remaining_failures: [] }))
+    const body = {
+      reviewer_status: 'corrected' as const,
+      corrected_json: { total: 5 },
+      document_type: 'invoice' as const,
+      acknowledgements: [{ rule: 'duplicate', reason: 'resubmitted' }],
+    }
+    await expect(submitReview('d1', body)).resolves.toMatchObject({ id: 'r1' })
+    expect(seen[0].method).toBe('post')
+    expect(seen[0].url).toBe('/api/documents/d1/review')
+    expect(JSON.parse(seen[0].data as string)).toEqual(body)
+  })
+
+  it('submitReview maps 422 fields and the 409 current-status message', async () => {
+    useAdapter(
+      respond(422, { error: { code: 'VALIDATION_ERROR', message: 'Bad', fields: { total: 'must be a number' } } }),
+    )
+    const err = await submitReview('d1', { reviewer_status: 'corrected' }).catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ status: 422, fields: { total: 'must be a number' } })
+
+    useAdapter(respond(409, { error: { code: 'CONFLICT', message: 'Document status is APPROVED' } }))
+    expect(await submitReview('d1', { reviewer_status: 'approved' }).catch((e) => e)).toMatchObject({
+      status: 409,
+      message: 'Document status is APPROVED',
+    })
+  })
+
+  it('getReviewQueue requests /api/review-queue with the page', async () => {
+    useAdapter(respond(200, []))
+    await expect(getReviewQueue(3)).resolves.toEqual([])
+    expect(seen[0].method).toBe('get')
+    expect(seen[0].url).toBe('/api/review-queue')
+    expect(seen[0].params).toEqual({ page: 3 })
+    await getReviewQueue()
+    expect(seen[1].params).toEqual({ page: 1 })
   })
 })

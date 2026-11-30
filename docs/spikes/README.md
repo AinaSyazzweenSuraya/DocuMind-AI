@@ -89,3 +89,14 @@ The Ollama integration uses the model from `model-tag.md`: `OLLAMA_MODEL=qwen3:4
 ## Traceability after Phase 3
 - All rows owned by Phase 3 and all rows marked `deferred: phase 3` (5.3, 5.4, 5.5, 5.7, 5.9, 6.3, 6.5, 6.6, 6.7, 6.10, 6.13, 14.4) have real test ids. `check_traceability.py --phase 3` exits 0.
 - Rows owned by Phase 3 whose behaviour arrives later are deferred: 8.10 to phase 4 (review), 11.1 and 11.5 to phase 6 (chat), 14.7 to phase 7 (workflow agent).
+
+## Phase 4 outcomes (task 34.2)
+No new spike in Phase 4. No Phase 1 decision changed.
+| Item | Outcome |
+|---|---|
+| OI-53 (still open) | An older review's `corrected_json` takes precedence over a newer re-extraction when `POST /api/documents/{id}/validate` selects its input (Req 7.10). Tested by `test_validation_service.py::test_extraction_newer_than_review_loses_to_review_oi53`. |
+| Currency hallucination from Phase 3 | The deterministic rules do not catch an invented value such as currency `"USD"` unless the field is required. Reviewers can correct it in the Review_Center. |
+## Traceability after Phase 4
+- All rows owned by Phase 4 and all rows marked `deferred: phase 4` (7.5, 7.6, 8.3, 8.10, 8.11, 8.12, 14.3) have real test ids and status `verified`: 7.1 to 7.11, 8.1 to 8.15, 14.3 and 20.8 in total. `check_traceability.py --phase 4` exits 0.
+- Backend ids come from `pytest --collect-only -q`. Frontend ids come from `ReviewCenter.test.tsx`, `components/review/*.test.tsx` and `DocumentDetails.test.tsx` under `frontend/src`.
+- Rows whose behaviour arrives later keep `deferred: phase N`: 9.3, 9.4, 9.8, 9.10, 10.1, 10.9, 14.13 and 23.14 to phase 5; 11.1 and 11.5 to phase 6; 14.1, 14.7, 18.1 and 18.3 to phase 7; 15.1, 15.8, 16.4 to 16.6, 18.6, 20.1, 20.5 and 21.6 to phase 8.

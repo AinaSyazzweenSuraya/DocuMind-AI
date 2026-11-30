@@ -124,3 +124,37 @@ export class ApiError extends Error {
     this.fields = fields
   }
 }
+
+export interface ValidationResultRecord {
+  validation_rule: string
+  result: 'pass' | 'fail'
+  details: string
+}
+
+export interface ReviewAcknowledgement {
+  rule: string
+  reason: string
+}
+
+/** Body of POST /api/documents/{id}/review. document_type is the override (unclassified documents only). */
+export interface ReviewSubmission {
+  reviewer_status: 'approved' | 'corrected'
+  corrected_json?: Record<string, unknown> | null
+  document_type?: ExtractableDocumentType | null
+  acknowledgements?: ReviewAcknowledgement[]
+}
+
+/** Review record plus the validation results that still fail after the review. */
+export interface ReviewResponse {
+  id?: string
+  reviewer_status?: string
+  corrected_json?: Record<string, unknown> | null
+  document_type_override?: string | null
+  acknowledgements?: ReviewAcknowledgement[] | null
+  reviewed_at?: string
+  status?: DocumentStatus
+  remaining_failures?: ValidationResultRecord[]
+  [key: string]: unknown
+}
+
+export const REVIEW_QUEUE_PAGE_SIZE = 50

@@ -1,13 +1,91 @@
 import { useEffect, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { JobStatusPanel } from '../components/JobStatusPanel'
 import { LoadingSpinner } from '../components/LoadingSpinner'
 import { OcrPageViewer } from '../components/OcrPageViewer'
+import { DocumentTypeSelector } from '../components/review/DocumentTypeSelector'
 import { useAsync } from '../hooks/useAsync'
 import { usePolling } from '../hooks/usePolling'
-import { extractDocument, listDocumentJobs, retryDocument, triggerOcr } from '../services/api'
-import type { ExtractionRecord } from '../services/types'
+import { extractDocument, listDocumentJobs, retryDocument, triggerOcr, validateDocument } from '../services/api'
+import type { ExtractionRecord, ValidationResultRecord } from '../services/types'
+
+interface ReviewInfo {
+  reviewer_status?: string
+  corrected_json?: Record<string, unknown> | null
+  document_type_override?: string | null
+  acknowledgements?: { rule: string; reason: string }[] | null
+  reviewed_at?: string
+}
+
+function ValidationSection({ results }: { results: ValidationResultRecord[] }) {
+  return (
+    <section data-testid="validation-info" className="space-y-1">
+      <h2 className="text-lg font-semibold">Validation</h2>
+      {results.length === 0 ? (
+        <p data-testid="validation-empty" className="text-sm text-gray-600">
+          No validation results yet.
+        </p>
+      ) : (
+        <ul data-testid="validation-results" className="text-sm">
+          {results.map((r) => (
+            <li key={r.validation_rule} data-testid={`validation-${r.validation_rule}`}>
+              <span className={r.result === 'pass' ? 'text-green-700' : 'text-red-700'}>{r.result}</span>{' '}
+              <span className="font-medium">{r.validation_rule}</span>
+              {r.details ? `: ${r.details}` : ''}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function ReviewSection({ review }: { review: ReviewInfo | null }) {
+  if (!review) {
+    return (
+      <section data-testid="review-record">
+        <h2 className="text-lg font-semibold">Review</h2>
+        <p data-testid="review-empty" className="text-sm text-gray-600">
+          Not reviewed yet.
+        </p>
+      </section>
+    )
+  }
+  const acks = review.acknowledgements ?? []
+  return (
+    <section data-testid="review-record" className="space-y-1">
+      <h2 className="text-lg font-semibold">Review</h2>
+      <p>
+        Reviewer status: <span data-testid="review-status">{review.reviewer_status}</span>
+      </p>
+      {review.reviewed_at && (
+        <p>
+          Reviewed at: <span data-testid="review-reviewed-at">{review.reviewed_at}</span>
+        </p>
+      )}
+      {review.document_type_override && (
+        <p>
+          Document type override: <span data-testid="review-type-override">{review.document_type_override}</span>
+        </p>
+      )}
+      {acks.length > 0 && (
+        <ul data-testid="review-acknowledgements" className="text-sm">
+          {acks.map((a) => (
+            <li key={a.rule}>
+              Acknowledged {a.rule}: {a.reason}
+            </li>
+          ))}
+        </ul>
+      )}
+      {review.corrected_json && (
+        <pre data-testid="review-corrected-json" className="overflow-auto rounded border bg-gray-50 p-2 text-sm">
+          {JSON.stringify(review.corrected_json, null, 2)}
+        </pre>
+      )}
+    </section>
+  )
+}
 
 const STATUS_STYLE: Record<string, string> = {
   succeeded: 'bg-green-100 text-green-800',
@@ -70,9 +148,11 @@ export default function DocumentDetails() {
 
   const jobsState = useAsync(() => (id ? listDocumentJobs(id) : Promise.resolve([])), [id, status, updatedAt])
   const [busy, setBusy] = useState(false)
+  const [validated, setValidated] = useState<ValidationResultRecord[] | null>(null)
 
   useEffect(() => {
     setActionError(null)
+    setValidated(null)
   }, [id])
 
   const run = async (fn: (docId: string) => Promise<unknown>) => {
@@ -81,6 +161,20 @@ export default function DocumentDetails() {
     setActionError(null)
     try {
       await fn(id)
+      resume()
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const runValidate = async () => {
+    if (!id) return
+    setBusy(true)
+    setActionError(null)
+    try {
+      setValidated(await validateDocument(id))
       resume()
     } catch (e) {
       setActionError(e instanceof Error ? e.message : String(e))
@@ -128,12 +222,26 @@ export default function DocumentDetails() {
         >
           Extract
         </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => void runValidate()}
+          className="rounded border px-3 py-1 hover:bg-gray-100"
+        >
+          Validate
+        </button>
       </div>
       {actionError && (
         <p role="alert" data-testid="action-error" className="rounded border border-red-300 bg-red-50 px-3 py-2 text-red-800">
           {actionError}
         </p>
       )}
+      <DocumentTypeSelector
+        documentId={doc.id}
+        status={doc.status}
+        reviewReason={doc.review_reason}
+        onExtractionStarted={resume}
+      />
       <section data-testid="classification-info" className="space-y-1">
         <p>
           Document type: <span data-testid="document-type">{doc.document_type ?? 'unclassified'}</span>
@@ -148,6 +256,18 @@ export default function DocumentDetails() {
         </p>
       </section>
       <ExtractionSection extraction={doc.extraction ?? null} />
+      {!doc.extraction && (
+        <p data-testid="no-extraction" className="text-sm text-gray-600">
+          No extraction available. Run Extract before validating.
+        </p>
+      )}
+      <ValidationSection results={validated ?? (doc.validation_results as ValidationResultRecord[] | undefined) ?? []} />
+      <ReviewSection review={(doc.review as ReviewInfo | null | undefined) ?? null} />
+      {doc.status === 'NEEDS_REVIEW' && (
+        <Link to="/review" data-testid="review-center-link" className="text-blue-700 underline">
+          Open the Review Center
+        </Link>
+      )}
       <OcrPageViewer documentId={doc.id} pages={doc.ocr_results ?? []} />
     </div>
   )

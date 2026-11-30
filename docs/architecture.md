@@ -202,6 +202,94 @@ So the extraction status `failed` on its own (no JSON after the repair re-prompt
 
 Each classification call uses `CLASSIFY_TIMEOUT_S` (60) and each extraction call `EXTRACT_TIMEOUT_S` (120), both inside `JOB_BUDGET_S`. Long text is truncated before the call. The cut is recorded in `error_details` (OI-24, `docs/decisions.md`).
 
+## 7. Phase 4: validation and review
+
+### Components
+
+| Part | File | Role |
+|---|---|---|
+| Rules and parsers | `backend/app/services/ai/validate.py` | `RuleBasedValidator`, `parse_date`, `parse_money`, `build_duplicate_key`. Pure and deterministic; it never writes the status. |
+| Duplicate lookup | `backend/app/repositories/duplicate_lookup_repo.py` | `SqlDuplicateLookup`, read-only. |
+| Validation service | `backend/app/services/validation_service.py` | `select_validation_input`, `validate_document`. |
+| Validation stage | `backend/app/services/stages/validation.py` | Pipeline stage after a succeeded extraction. |
+| Review service | `backend/app/services/review_service.py` | `validate_submission`, `submit_review`. |
+| Routes | `backend/app/api/routes_documents.py`, `routes_review.py` | `POST /validate`, `POST /review`, `GET /api/review-queue`. See `docs/api.md`. |
+| UI | `frontend/src/pages/ReviewCenter.tsx` | Review Center. |
+
+### Validation rules
+
+Rules run in the listed order on the lenient data. A rule that raises is recorded as a fail ("cannot run: ...") and the others still run. Each `details` text is cut to 1,000 characters.
+
+| Type | Rules |
+|---|---|
+| `invoice` | `required_fields`, `date_validity`, `numeric_validity`, `duplicate`, `total_consistency` |
+| `receipt` | `required_fields`, `date_validity`, `numeric_validity`, `duplicate` |
+| `contract` | `required_fields`, `date_validity`, `numeric_validity`, `duplicate` |
+
+| Rule | Passes when | `details` on failure |
+|---|---|---|
+| `required_fields` | Every field that the Strict schema requires is present and not empty (None, blank string, empty list or object count as empty). | `missing or empty: a, b` |
+| `date_validity` | Each present date field parses as a real calendar date. Invoice: `invoice_date`, `due_date`. Receipt: `transaction_date`. Contract: `effective_date`, `expiration_date`. Absent fields are left to `required_fields`. | `invalid date: a, b` |
+| `numeric_validity` | Each present money value parses and lies in 0.00 to 999,999,999.99. Money fields: invoice `subtotal`, `tax_amount`, `total_amount`; receipt `total_amount`; contract `contract_value`; plus `amount` and `unit_price` of every row in invoice `line_items` and receipt `items`. | `invalid amount: total_amount (not a number), line_items[0].amount (out of range 0.00 to 999999999.99)` |
+| `duplicate` | No earlier upload of the same type has the same normalised key (below). | `an earlier uploaded document has the same key`, or `unparseable key field: <field>` |
+| `total_consistency` (invoice only) | Sum of line `amount` values plus `tax_amount` (0 if absent) equals `total_amount` within a tolerance of 0.01. Passes as not applicable when there is no `total_amount` or no line amount. | `expected 110.00, found 100.00, difference -10.00`, or `unparseable: <field>` |
+
+`parse_date` accepts `YYYY-MM-DD` and `DD/MM/YYYY` (after trimming) and returns nothing for anything that is not a real date, such as `2024-02-30`. `parse_money` accepts a number or a string; it removes whitespace and commas, rejects booleans, NaN and infinity, and returns a `Decimal`.
+
+Duplicate keys (text is trimmed, inner whitespace collapsed, case-folded; amounts rounded to cents; dates as ISO):
+
+| Type | Key |
+|---|---|
+| `invoice` | `vendor_name`, `invoice_number`, `total_amount` |
+| `receipt` | `merchant_name`, `document_number`, `total_amount` |
+| `contract` | `parties` (list, order ignored), `effective_date` |
+
+Only documents of the same type uploaded earlier count, ordered by `(uploaded_at, id)`. The later upload is therefore the one flagged, and the result does not change on unchanged data. The other document's data is its latest non-null review `corrected_json`, else its latest non-null `extracted_json`; documents without usable data or key are skipped. If a key field of the document being validated is missing or unparseable, the `duplicate` rule fails with `unparseable key field`; it does not pass.
+
+### Validation input and the endpoint
+
+`validation_service.select_validation_input` picks the latest non-null review `corrected_json`, else the latest non-null extraction `extracted_json`, else raises 409 "no extraction available". `POST /validate` returns 404 for an unknown document, 422 `DOCUMENT_NOT_ELIGIBLE` for an unclassified or NULL type, and 409 when there is no input. All three leave the data untouched. A run replaces the stored results, and a failing rule escalates to `NEEDS_REVIEW` only where the transition table permits it from the current status.
+
+### Pipeline stage
+
+The `validation` stage runs after the `extraction` stage when the latest extraction is `succeeded`. For `invalid` or `failed` extractions it returns `escalates_early` so that `decide_escalation` records `extraction_invalid`. The stage uses the same input selection, replaces the `validation_results` rows and commits, and never sets the status. The end-of-run `decide_escalation` then chooses `COMPLETED` or `NEEDS_REVIEW` (`validation_failed`).
+
+### Review flow
+
+```mermaid
+flowchart TD
+    R["POST /review"] --> C1{"status is NEEDS_REVIEW?"}
+    C1 -->|"no"| X409["409 naming the status"]
+    C1 -->|"yes"| C2{"body, type override,\nStrict schema,\nacknowledgements valid?"}
+    C2 -->|"no"| X422["422 with fields"]
+    C2 -->|"yes"| W["one transaction: review_records row,\nvalidation_results replaced,\ntype override applied"]
+    W --> D{"failing rules not\nacknowledged?"}
+    D -->|"none"| A["APPROVED"]
+    D -->|"some"| N["stays NEEDS_REVIEW\nremaining_failures returned"]
+```
+
+- Strict gate: the data to approve (the submitted `corrected_json`, else the stored `extracted_json`) must pass the Strict schema before anything is written.
+- The Validator is re-run on that data. Only non-data rules can be acknowledged, and today that is `duplicate`. Failures of `required_fields`, `date_validity`, `numeric_validity` and `total_consistency` must be fixed in `corrected_json`; they cannot be acknowledged away. An acknowledgement needs a non-blank reason and a rule that is currently failing.
+- An unclassified or NULL-type document needs a `document_type` override (invoice, receipt or contract) and a `corrected_json`. The override sets `documents.document_type`, clears `classification_confidence` and is the only time the type changes in review; otherwise a `document_type` is rejected.
+- `extraction_records.extracted_json` is immutable: a review writes only `review_records.corrected_json`.
+- The `NEEDS_REVIEW` to `APPROVED` transition goes through `StatusTransitionService` after the review transaction commits.
+
+### Lenient versus strict in validation
+
+Validation rules work on lenient data, so a malformed value produces a readable rule failure instead of an exception. The Strict schema is used in two places only: `required_fields` takes its required field list from it, and the review submission must pass it before approval.
+
+### Escalation
+
+`decide_escalation` (section 6) gives `validation_failed` only when no earlier reason (empty text, unclassified, low confidence, invalid extraction) applies. `POST /validate` on a `COMPLETED` or `PROCESSING` document with a failing rule escalates the same way. A document already `NEEDS_REVIEW` or `APPROVED` keeps its status.
+
+### Known risk OI-53
+
+The validation input is the latest non-null review `corrected_json`, even when a later extraction exists. After a re-extraction, validation can therefore run against stale reviewed data. This is implemented as specified (Req 7.10, 7.11) and recorded in `docs/decisions.md` as an accepted risk.
+
+### Review Center (UI)
+
+`frontend/src/pages/ReviewCenter.tsx` shows a queue on the left (`GET /api/review-queue`, 50 per page, Previous and Next buttons, Next disabled when a page holds fewer than 50 items) and a panel for the selected document on the right. The panel shows the page image with page navigation, the extracted-field form, the type selector for re-extraction, and the validation failures with an acknowledgement control. It calls `POST /validate` when a document is opened. Approve sends `reviewer_status=approved` (no `corrected_json`); Save corrections is enabled after an edit and sends `corrected` with the edited JSON. For an unclassified document the chosen override type is sent as `document_type`. A 422 shows its `fields` next to the inputs, and a 200 shows the new status and the number of remaining failures. Escalated documents carry an "Escalated" badge.
+
 ## Transition_Table
 
 Document status changes only through `StatusTransitionService` (`backend/app/services/status_service.py`). A test (`tests/unit/test_transition_docs.py`) compares the table below with the `TRANSITIONS` constant. A self-transition is never permitted.

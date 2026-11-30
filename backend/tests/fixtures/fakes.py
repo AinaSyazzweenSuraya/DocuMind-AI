@@ -186,6 +186,12 @@ class FakeDuplicateLookup:
     def add(self, document_type: str, key: DuplicateKey) -> None:
         self.known.add((document_type, key.values))
 
+    def add_data(self, document_type: str, data: dict) -> None:
+        """Register the normalised key built from an earlier document's lenient data."""
+        from app.services.ai.validate import build_duplicate_key
+
+        self.add(document_type, build_duplicate_key(document_type, data))
+
     def has_earlier_duplicate(self, document_id: str, document_type: str, key: DuplicateKey) -> bool:
         self.calls.append((document_id, document_type, key))
         if self.fail_with is not None:
@@ -337,7 +343,9 @@ def make_pdf_bytes(pages: int = 1) -> bytes:
     out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
     return out
 
-def pipeline_stages(ocr: Any, classifier: Any | None = None, extractor: Any | None = None) -> Any:
+def pipeline_stages(
+    ocr: Any, classifier: Any | None = None, extractor: Any | None = None, validator: Any | None = None
+) -> Any:
     """Stage bundle for `create_app(stages=...)` in tests that run the real pipeline.
 
     The classifier defaults to an "unclassified" fake so no test ever reaches a real Ollama.
@@ -346,5 +354,5 @@ def pipeline_stages(ocr: Any, classifier: Any | None = None, extractor: Any | No
 
     return SimpleNamespace(
         ocr=ocr, classifier=classifier or FakeClassifier(ClassificationResult("unclassified", None)),
-        extractor=extractor or FakeExtractor(),
+        extractor=extractor or FakeExtractor(), validator=validator or FakeValidator(),
     )

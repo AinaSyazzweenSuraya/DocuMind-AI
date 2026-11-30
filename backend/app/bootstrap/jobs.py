@@ -63,5 +63,21 @@ def register(app: Any, settings: Any) -> None:
             extractor_singleton.append(OllamaExtractor(client, PromptRegistry(num_ctx=settings.OLLAMA_NUM_CTX)))
         return extractor_singleton[0]
 
-    deps = StageDeps(ocr_engine=ocr_engine, vector_store=vector_store, classifier=classifier, extractor=extractor)
+    validator_singleton: list[Any] = []
+
+    def validator() -> Any:
+        injected = _resolve(app, "validator")
+        if injected is not None:
+            return injected
+        if not validator_singleton:
+            from app.repositories.duplicate_lookup_repo import SqlDuplicateLookup
+            from app.services.ai.validate import RuleBasedValidator
+
+            validator_singleton.append(RuleBasedValidator(SqlDuplicateLookup(app.state.session_factory)))
+        return validator_singleton[0]
+
+    deps = StageDeps(
+        ocr_engine=ocr_engine, vector_store=vector_store, classifier=classifier, extractor=extractor,
+        validator=validator,
+    )
     app.state.jobs = JobRunner(app.state.session_factory, settings, executor=make_executor(settings, deps))

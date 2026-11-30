@@ -1,6 +1,6 @@
-# DocuMind AI API (Phase 3)
+# DocuMind AI API (Phase 4)
 
-This file documents the endpoints implemented in `backend/app/api/routes_*.py`. Later phases append their endpoints (review, chat, search, and so on). Interactive docs are served at `http://127.0.0.1:8000/docs`, and the schema at `/openapi.json`.
+This file documents the endpoints implemented in `backend/app/api/routes_*.py`. Later phases append their endpoints (chat, search, and so on). Interactive docs are served at `http://127.0.0.1:8000/docs`, and the schema at `/openapi.json`.
 
 Base URL in the examples: `http://127.0.0.1:8000`. Run them in PowerShell. Use `curl.exe` (not the `curl` alias) for multipart uploads and `Invoke-RestMethod` for JSON.
 
@@ -39,7 +39,7 @@ Every error response, including unhandled exceptions, has this shape:
 | `QUEUE_FULL` | 429 | `MAX_QUEUED_JOBS` jobs are already queued. |
 | `INSUFFICIENT_RESOURCES` | 503 | Free disk or total RAM is below `MIN_FREE_DISK_GB` or `MIN_TOTAL_RAM_GB`. |
 | `CONFLICT` | 409 | The document status does not allow the operation. The message names the current status. |
-| `DOCUMENT_NOT_ELIGIBLE` | 422 | Document not eligible for the operation. `POST /extract` uses it when the effective document type is not `invoice`, `receipt` or `contract`. |
+| `DOCUMENT_NOT_ELIGIBLE` | 422 | Document not eligible for the operation. `POST /extract` uses it when the effective document type is not `invoice`, `receipt` or `contract`. `POST /validate` uses it when the stored type is `unclassified` or NULL. |
 | `AUTH_REQUIRED` | 401 | Bearer token missing or wrong. |
 | `DELETE_PARTIAL_FAILURE` | 500 | Part of a delete failed. The document is kept; repeat the delete. |
 | `UPSTREAM_UNAVAILABLE`, `LLM_UNAVAILABLE` | 502 | Upstream or model unavailable (later phases). |
@@ -214,6 +214,83 @@ Resumes a `FAILED` document at its recorded `failed_stage`. Earlier stages are n
 
 ```powershell
 Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/documents/$id/retry"
+```
+
+### Validate: `POST /api/documents/{document_id}/validate`
+
+Runs the rule-based validator synchronously and returns the stored results. No body. Checks run in this order and a failed check changes nothing:
+
+| Order | Status | Code | When |
+|---|---|---|---|
+| 1 | 404 | `NOT_FOUND` | Unknown document id. |
+| 2 | 422 | `DOCUMENT_NOT_ELIGIBLE` | The stored `document_type` is `unclassified` or NULL (only `invoice`, `receipt` and `contract` can be validated). |
+| 3 | 409 | `CONFLICT` | No input exists. The message is "no extraction available"; no `validation_results` row is created. |
+| 4 | 200 | | A JSON array of `{validation_rule, result ("pass"|"fail"), details}`, one entry per rule. `details` is an empty string for a pass. |
+
+Input precedence (`select_validation_input`): the `corrected_json` of the latest review record whose `corrected_json` is not NULL (by `reviewed_at`), otherwise the `extracted_json` of the latest extraction record whose `extracted_json` is not NULL. `extraction_status` is ignored, so an `invalid` extraction with stored lenient JSON is validated like any other. Known risk OI-53: an older review beats a newer re-extraction (see `docs/decisions.md`).
+
+Each run replaces the document's `validation_results` rows. If a rule fails and the status can move to `NEEDS_REVIEW` (from `COMPLETED` or `PROCESSING`), `decide_escalation` runs and the document moves to `NEEDS_REVIEW` with `review_reason=validation_failed`. Otherwise the status stays as it is, for example `APPROVED` or `NEEDS_REVIEW`. The validator itself never writes the status.
+
+Rules per type (see `docs/architecture.md` section 7 for the details):
+
+| Type | Rules, in order |
+|---|---|
+| `invoice` | `required_fields`, `date_validity`, `numeric_validity`, `duplicate`, `total_consistency` |
+| `receipt` | `required_fields`, `date_validity`, `numeric_validity`, `duplicate` |
+| `contract` | `required_fields`, `date_validity`, `numeric_validity`, `duplicate` |
+
+```powershell
+Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/documents/$id/validate"
+```
+
+### Review: `POST /api/documents/{document_id}/review`
+
+Submits a reviewer decision for a `NEEDS_REVIEW` document. Checks run in this order, and a failed check changes nothing:
+
+| Order | Status | Code | When |
+|---|---|---|---|
+| 1 | 404 | `NOT_FOUND` | Unknown document id. |
+| 2 | 409 | `CONFLICT` | The status is not `NEEDS_REVIEW`. The message names the status: "Cannot review: the document status is COMPLETED, only NEEDS_REVIEW documents can be reviewed." This check comes before any body validation. |
+| 3 | 422 | `VALIDATION_ERROR` | The body is not valid JSON or not an object, a field is invalid, the type override is not allowed, the effective data fails the Strict schema, or an acknowledgement is invalid. `error.fields` maps each field to its message (for example `document_type`, `corrected_json.total_amount`, `acknowledgements[0].rule`). |
+| 4 | 200 | | Review saved. |
+
+Request body:
+
+```json
+{
+  "reviewer_status": "approved",
+  "corrected_json": { "...": "..." },
+  "document_type": "invoice",
+  "acknowledgements": [ { "rule": "duplicate", "reason": "Same invoice re-issued on purpose" } ]
+}
+```
+
+- `reviewer_status` (required): `approved` or `corrected`.
+- `corrected_json` (optional object): the reviewed data. Without it, the latest `extracted_json` is used; if there is none, 422 with `fields.corrected_json`.
+- `document_type` (optional; `document_type_override` is accepted as an alias): `invoice`, `receipt` or `contract`. Allowed only when the stored type is `unclassified` or NULL, and then it is required. For an unclassified document `corrected_json` is also required. Any other use gives 422 with `fields.document_type`.
+- `acknowledgements` (optional list of `{rule, reason}`): `reason` must not be blank. Only non-data rules can be acknowledged, and today that is `duplicate` only. Acknowledging a rule that is not failing, or a data rule (`required_fields`, `date_validity`, `numeric_validity`, `total_consistency`), gives 422 with `fields["acknowledgements[i].rule"]`.
+
+Processing: the effective data must pass the Strict schema (422 otherwise). The Validator then re-runs on it. In one transaction the service adds a `review_records` row, replaces the `validation_results` rows and, for an override, sets `documents.document_type` and clears `classification_confidence`. After the commit, if no failing rule remains unacknowledged, the document moves to `APPROVED` (reason `review <reviewer_status>`). Otherwise it stays `NEEDS_REVIEW`. `extraction_records.extracted_json` is never modified; corrections live only in `review_records.corrected_json`. After an override the vector store type is updated best effort and nothing is re-indexed.
+
+200 body: the review record (`id`, `reviewer_status`, `corrected_json`, `document_type_override`, `acknowledgements`, `reviewer_id`, `reviewed_at`) plus:
+
+```json
+{ "status": "APPROVED",
+  "remaining_failures": [ { "validation_rule": "duplicate", "result": "fail", "details": "an earlier uploaded document has the same key" } ] }
+```
+
+`status` is `APPROVED` or `NEEDS_REVIEW`. `remaining_failures` lists failing rules that were not acknowledged; it is empty on approval.
+
+```powershell
+Invoke-RestMethod -Method Post -ContentType "application/json" -Body '{"reviewer_status":"approved"}' "http://127.0.0.1:8000/api/documents/$id/review"
+```
+
+### Review queue: `GET /api/review-queue`
+
+Returns a plain JSON array of `DocumentRecord` (no wrapper object) for documents in `NEEDS_REVIEW`, oldest upload first (by `uploaded_at`, then `id`). Page size is fixed at 50. Query parameter `page` is 1-based and defaults to 1; a page past the end returns `[]`. A `page` that is not an integer or is below 1 gives 422 `VALIDATION_ERROR` with `fields.page`.
+
+```powershell
+Invoke-RestMethod "http://127.0.0.1:8000/api/review-queue?page=1"
 ```
 
 ### Page image: `GET /api/documents/{document_id}/pages/{page}/image`

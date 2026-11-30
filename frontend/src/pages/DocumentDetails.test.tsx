@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DocumentDetails from './DocumentDetails'
-import { extractDocument, fetchPageImage, getDocument, listDocumentJobs, retryDocument, triggerOcr } from '../services/api'
+import { extractDocument, fetchPageImage, getDocument, listDocumentJobs, retryDocument, triggerOcr, validateDocument } from '../services/api'
 import { ApiError, type DocumentDetail } from '../services/types'
 
 vi.mock('../services/api', () => ({
@@ -12,6 +12,7 @@ vi.mock('../services/api', () => ({
   triggerOcr: vi.fn(),
   extractDocument: vi.fn(),
   fetchPageImage: vi.fn(),
+  validateDocument: vi.fn(),
 }))
 
 const base: DocumentDetail = {
@@ -245,3 +246,52 @@ describe('DocumentDetails', () => {
     fireEvent.click(screen.getByRole('button', { name: /retry/i }))
     await screen.findByTestId('document-status')
   })})
+
+describe('DocumentDetails validation and review', () => {
+  it('renders validation results and the latest review', async () => {
+    vi.mocked(getDocument).mockResolvedValue(
+      doc({
+        status: 'NEEDS_REVIEW',
+        validation_results: [
+          { validation_rule: 'totals', result: 'fail', details: 'sum mismatch' },
+          { validation_rule: 'dates', result: 'pass', details: '' },
+        ],
+        review: {
+          reviewer_status: 'corrected',
+          corrected_json: { total: 5 },
+          document_type_override: 'invoice',
+          acknowledgements: [{ rule: 'duplicate', reason: 'resend' }],
+          reviewed_at: '2024-01-01',
+        },
+      }),
+    )
+    renderPage()
+    expect(await screen.findByTestId('validation-totals')).toHaveTextContent('sum mismatch')
+    expect(screen.getByTestId('validation-dates')).toHaveTextContent('pass')
+    expect(screen.getByTestId('review-status')).toHaveTextContent('corrected')
+    expect(screen.getByTestId('review-type-override')).toHaveTextContent('invoice')
+    expect(screen.getByTestId('review-acknowledgements')).toHaveTextContent('resend')
+    expect(screen.getByTestId('review-center-link')).toHaveAttribute('href', '/review')
+  })
+
+  it('shows empty states without a review and no extraction message', async () => {
+    vi.mocked(getDocument).mockResolvedValue(doc({}))
+    renderPage()
+    expect(await screen.findByTestId('review-empty')).toBeInTheDocument()
+    expect(screen.getByTestId('validation-empty')).toBeInTheDocument()
+    expect(screen.getByTestId('no-extraction')).toBeInTheDocument()
+    expect(screen.queryByTestId('review-center-link')).toBeNull()
+  })
+
+  it('Validate shows results, and a 409 message on conflict', async () => {
+    vi.mocked(getDocument).mockResolvedValue(doc({}))
+    vi.mocked(validateDocument).mockRejectedValueOnce(new ApiError('CONFLICT', 'no extraction available', 409))
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Validate' }))
+    expect(await screen.findByTestId('action-error')).toHaveTextContent('no extraction available')
+
+    vi.mocked(validateDocument).mockResolvedValueOnce([{ validation_rule: 'totals', result: 'pass', details: 'ok' }])
+    fireEvent.click(screen.getByRole('button', { name: 'Validate' }))
+    expect(await screen.findByTestId('validation-totals')).toHaveTextContent('ok')
+  })
+})

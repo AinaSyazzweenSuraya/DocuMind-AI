@@ -70,6 +70,18 @@ def list_by_uploaded_desc(session: Session, limit: int | None = None, offset: in
     return list(session.scalars(stmt))
 
 
+def list_needs_review(session: Session, limit: int, offset: int = 0) -> list[Document]:
+    """NEEDS_REVIEW documents, oldest first (uploaded_at, then id)."""
+    stmt = (
+        select(Document)
+        .where(Document.status == "NEEDS_REVIEW")
+        .order_by(Document.uploaded_at.asc(), Document.id.asc())
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(session.scalars(stmt))
+
+
 def set_classification(
     session: Session, document_id: str, document_type: str | None, confidence: float | None
 ) -> Document | None:

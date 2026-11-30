@@ -849,135 +849,135 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
 
 ### Phase 4: Validation and Review
 
-- [ ] 30. Deterministic validation rules
-  - [~] 30.1 Implement the parsing helpers
+- [x] 30. Deterministic validation rules
+  - [x] 30.1 Implement the parsing helpers
     - In `services/ai/validate.py`: `parse_date` (ISO 8601 and `DD/MM/YYYY`, real calendar dates only) and `parse_money` (str or number; trims whitespace and thousands separators; rejects NaN and infinity; `Decimal`). No LLM use anywhere in this module.
     - Tests (unit): valid and invalid dates (31/02/2024), money strings, NaN, rounding.
     - _Requirements: 7.3, 7.9_
     - _Depends on: Phase gate: 29_
-  - [~] 30.2 Implement `RuleBasedValidator`, the required-fields rule and the date rule
+  - [x] 30.2 Implement `RuleBasedValidator`, the required-fields rule and the date rule
     - `RuleBasedValidator(duplicates: DuplicateLookup)` with the per-type rule lists of design 7.1, running every rule even when one raises (a rule that cannot run records fail with `details` naming the field, at most 1,000 characters). `required_fields` derives the required fields from the Strict schema (`is_required()`); `date_validity` checks every date field. It validates the lenient dict and returns results without writing status or database rows.
     - Tests (unit with `FakeDuplicateLookup`): missing and empty fields, trimmed empties, bad dates, a raising rule does not stop the others.
     - _Requirements: 7.1, 7.3, 7.5, 7.8, 7.9_
     - _Depends on: 30.1, Phase gate: 29_
-  - [~] 30.3 Implement the numeric-validity and total-consistency rules
+  - [x] 30.3 Implement the numeric-validity and total-consistency rules
     - `numeric_validity`: every monetary field parses and lies within 0.00 to 999,999,999.99. `total_consistency` (invoice): `sum(line amounts) + tax == total` within 0.01 using `Decimal`; a mismatch records expected, found and difference (found minus expected), each rounded to 2 decimals.
     - Tests (unit): in-range and out-of-range, tolerance edge, mismatch details format, unparseable inputs fail with the field named.
     - _Requirements: 7.3, 7.7, 7.8_
     - _Depends on: 30.2, Phase gate: 29_
-  - [~] 30.4 Implement the duplicate rule and `SqlDuplicateLookup`
+  - [x] 30.4 Implement the duplicate rule and `SqlDuplicateLookup`
     - Normalized keys (trim, casefold, collapse spaces, amounts quantized to 0.01): invoice (vendor_name, invoice_number, total_amount), receipt (merchant_name, document_number, total_amount), contract (sorted party names, effective_date). `SqlDuplicateLookup` is a repository adapter that loads the latest extraction JSON of earlier-uploaded Documents of the same type (ordered by `(uploaded_at, id)`) and compares in Python, flagging only the later Document. An unparseable key field reports fail with the field named.
     - Tests (integration): an earlier document makes the later one fail and not the reverse, a different type does not match, normalization equalities.
     - _Requirements: 7.3, 7.4, 7.8, 7.9_
     - _Depends on: 30.3, Phase gate: 29_
-  - [~] 30.5 Write property test for the validation rules
+  - [x] 30.5 Write property test for the validation rules
     - **Property 14: Each validation rule's pass/fail matches its specification on lenient data**
     - **Validates: Requirements 7.3, 7.4, 7.5, 7.7, 7.8**
     - _Depends on: 30.4, Phase gate: 29_
 
-- [ ] 31. Validation service, endpoint and pipeline stage
-  - [~] 31.1 Implement the validation service and the input selection
+- [x] 31. Validation service, endpoint and pipeline stage
+  - [x] 31.1 Implement the validation service and the input selection
     - `validation_service.py` with `select_validation_input(session, document_id)`: the `corrected_json` of the latest `review_records` row (by `reviewed_at`) whose `corrected_json` is not NULL; otherwise the `extracted_json` of the latest `extraction_records` row (by `created_at`, ties by `rowid`) whose `extracted_json` is not NULL; otherwise raise a `CONFLICT` with the message "no extraction available" (Req 7.10, 7.11). The selection ignores `extraction_status`, so an `invalid` extraction with stored JSON is validated like any other. Then run the Validator, replace the Document's `validation_results` in one transaction and compute the `DocumentState`. When a rule fails and `can_transition(current, NEEDS_REVIEW)` is true (for example COMPLETED), call `decide_escalation` and `StatusTransitionService`; otherwise store the results and leave the status unchanged without a rejected-transition log. The OI-53 risk (an older review taking precedence over a newer extraction) is implemented as written and recorded in `docs/decisions.md`.
     - Tests (integration): the precedence cases (review newer than extraction, extraction newer than review, null `corrected_json` skipped, null `extracted_json` skipped), no input gives 409 "no extraction available" and creates no `validation_results` row, results replaced, COMPLETED to NEEDS_REVIEW on a failing rule, APPROVED unchanged.
     - _Requirements: 7.1, 7.5, 7.6, 7.10, 7.11, 14.8_
     - _Depends on: 30.4, Phase gate: 29_
-  - [~] 31.2 Implement `POST /api/documents/{id}/validate`
+  - [x] 31.2 Implement `POST /api/documents/{id}/validate`
     - Returns the rule results synchronously (within 5 s on fixtures); 404 for an unknown id creating no records; 409 `CONFLICT` with the message "no extraction available" when neither a review `corrected_json` nor an extraction `extracted_json` exists, creating no `validation_results` row and leaving all data unchanged.
     - Tests (API and validation): 404 creates nothing, a repeat run returns identical results, the 409 message text.
     - _Requirements: 7.1, 7.2, 7.11_
     - _Depends on: 31.1, Phase gate: 29_
-  - [~] 31.3 Write property test for the validation input selection
+  - [x] 31.3 Write property test for the validation input selection
     - **Property 55: Validation input is the latest non-null corrected JSON, else the latest extraction, else 409**
     - **Validates: Requirements 7.10, 7.11**
     - _Depends on: 31.2, Phase gate: 29_
-  - [~] 31.4 Write property test for validation idempotence
+  - [x] 31.4 Write property test for validation idempotence
     - **Property 15: Validation is idempotent and deterministic**
     - **Validates: Requirements 20.8, 7.9**
     - Include that repeated runs leave exactly one result row per rule.
     - _Depends on: 30.4, 31.2, Phase gate: 29_
-  - [~] 31.5 Add the validation stage to the pipeline plan and to Retry
+  - [x] 31.5 Add the validation stage to the pipeline plan and to Retry
     - `app/services/stages/validation.py`: after extraction, run the Validator on the lenient data and store the results; the end-of-run `decide_escalation` routes any failure to NEEDS_REVIEW (`validation_failed`) and all-pass to COMPLETED (once indexing is in the plan). Extend `retry_service` to resume at `validation` (reuses everything up to extraction, replaces only `validation_results`). Used by both start stages.
     - Tests (integration with fakes): all pass, one rule fails, extraction invalid skips validation but still escalates with `extraction_invalid`, Retry at `validation` makes zero calls to earlier stages.
     - _Requirements: 7.6, 14.7, 23.10_
     - _Depends on: 31.1, Phase gate: 29_
 
-- [ ] 32. Human review backend
-  - [~] 32.1 Implement the review request schemas
+- [x] 32. Human review backend
+  - [x] 32.1 Implement the review request schemas
     - `schemas/review.py`: `ReviewSubmission` (`reviewer_status` Literal approved/corrected, `corrected_json` optional dict, `document_type` Literal invoice/receipt/contract optional, `acknowledgements` list of `{rule, reason}` with a non-empty reason) and the constant `NON_DATA_RULES = {"duplicate"}`.
     - Tests (validation): a missing or invalid `reviewer_status` names that field; an empty reason is rejected.
     - _Requirements: 8.3, 8.7, 8.12, 8.13_
     - _Depends on: Phase gate: 29_
-  - [~] 32.2 Implement review validation
+  - [x] 32.2 Implement review validation
     - `review_service.py` validation phase, in this order: 404 for an unknown document; 409 `CONFLICT` whose message names the current status when the status is not NEEDS_REVIEW (PENDING, PROCESSING, COMPLETED, FAILED, APPROVED), before any body validation, storing no `review_records` row and leaving the Document unchanged (Req 8.14); `reviewer_status` check; the override is allowed only when the type is unclassified (otherwise a `document_type` field error) and only from the set (Req 8.11); the effective JSON is `corrected_json` or the latest `extracted_json` (none gives a `corrected_json` field error); the Strict schema of the effective type validates it with each failing field and reason in the 422 (Req 8.5); the Validator re-runs on the effective JSON; each acknowledgement must name a failing non-data rule with a reason (data rules, unknown rules and empty reasons are rejected, Req 8.13).
     - Tests (integration): every rejection stores nothing and leaves the status unchanged; the 409 message names each of the five statuses; a stale-tab case sends an invalid body on a COMPLETED document and still gets 409.
     - _Requirements: 8.4, 8.5, 8.6, 8.7, 8.11, 8.13, 8.14_
     - _Depends on: 30.4, 32.1, Phase gate: 29_
-  - [~] 32.3 Implement review persistence and the approval decision
+  - [x] 32.3 Implement review persistence and the approval decision
     - In one transaction insert one `review_records` row (with the override and acknowledgements), replace `validation_results` with the re-run, and on an override set `documents.document_type` and `classification_confidence = NULL`. `extraction_records.extracted_json` stays byte-for-byte unchanged (Req 8.10). After commit move NEEDS_REVIEW to APPROVED through `StatusTransitionService` only when every failing rule is an acknowledged non-data rule (`review_reason` is retained); otherwise keep NEEDS_REVIEW and return the remaining failures. After an override call `VectorStore.set_document_type` best effort (failure is logged). Nothing is re-indexed.
     - Tests (integration): approved with an acknowledged duplicate, remaining failures keep NEEDS_REVIEW, the original JSON unchanged, an unclassified document needs the override plus `corrected_json`.
     - _Requirements: 8.3, 8.8, 8.9, 8.10, 8.11, 8.12_
     - _Depends on: 31.1, 32.2, Phase gate: 29_
-  - [~] 32.4 Implement `POST /api/documents/{id}/review` and `GET /api/review-queue`
+  - [x] 32.4 Implement `POST /api/documents/{id}/review` and `GET /api/review-queue`
     - Add `routes_review.py`. The queue lists NEEDS_REVIEW documents oldest first, 50 per page, with `review_reason` and `escalated`. 200 with remaining failures, 404, 409 naming the status, 422 with the envelope.
     - Tests (API): queue paging and order, each status code, the 409 body.
     - _Requirements: 8.1, 8.3, 8.5, 8.14_
     - _Depends on: 32.3, Phase gate: 29_
-  - [~] 32.5 Write property test for review submission
+  - [x] 32.5 Write property test for review submission
     - **Property 17: Review submission outcome is a deterministic function of its inputs**
     - **Validates: Requirements 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9, 8.10, 8.11, 8.12, 8.13, 8.14**
     - _Depends on: 32.4, Phase gate: 29_
-  - [~] 32.6 Write property test for approval requiring strict validity
+  - [x] 32.6 Write property test for approval requiring strict validity
     - **Property 43: Approval requires strict validity**
     - **Validates: Requirements 8.4, 8.5, 8.8, 8.11**
     - _Depends on: 32.4, Phase gate: 29_
-  - [~] 32.7 Write property test that a review reason is never an error
+  - [x] 32.7 Write property test that a review reason is never an error
     - **Property 50: A review reason is never an error, and an error is never a review reason**
     - **Validates: Requirements 5.4, 5.5, 5.7, 5.9, 5.10, 6.7, 7.6, 14.9, 14.14**
     - Generate pipeline outcomes (empty or present OCR text, classifier outcomes, extraction outcomes, validation outcomes, a technical failure at any registered stage) and reviewer and Retry action sequences; assert the field rules of design 7.3 hold in every reachable state. Task 39.5 extends the generator with the indexing stage.
     - _Depends on: 31.5, 32.4, Phase gate: 29_
-  - [~] 32.8 Write the Phase 4 recovery scenario tests (design 23)
+  - [x] 32.8 Write the Phase 4 recovery scenario tests (design 23)
     - Table-driven tests with fakes: scenario 3b completed (an `extraction_invalid` Document corrected through `POST /review` reaches APPROVED, or is re-extracted NEEDS_REVIEW to PROCESSING); a `validation_failed` run and a `POST /validate` that moves COMPLETED to NEEDS_REVIEW; scenario 9 `POST /review` on a Document that is not NEEDS_REVIEW (409 naming the status, nothing stored). Each case asserts the resulting status and fields and that every observed `audit_log` transition is in `TRANSITIONS`.
     - _Requirements: 23.14, 8.14, 7.6, 6.7_
     - _Depends on: 31.5, 32.4, Phase gate: 29_
 
-- [ ] 33. Frontend: Review Center
-  - [~] 33.1 Add review and validation functions to `api.ts`
+- [x] 33. Frontend: Review Center
+  - [x] 33.1 Add review and validation functions to `api.ts`
     - `validateDocument` (409 "no extraction available" surfaced as `ApiError`), `submitReview` (with override and acknowledgements; 409 surfaced with the current status), `getReviewQueue(page)`. Page images keep using `fetchPageImage` from task 18.1. Types `ReviewSubmission` and `ReviewResponse`.
     - Tests (mocked fetch): paths, 422 field mapping, the 409 messages.
     - _Requirements: 12.2, 7.11, 8.14_
     - _Depends on: Phase gate: 29_
-  - [~] 33.2 Implement `ValidationIssueList` and `ExtractionFieldForm`
+  - [x] 33.2 Implement `ValidationIssueList` and `ExtractionFieldForm`
     - Editable fields per type with inline per-field errors from the 422 envelope, a `document_type` override select shown only for unclassified documents, and an acknowledgement control (rule plus reason) shown only for non-data failures such as `duplicate`, with errors rendered next to it. `field_confidence` is shown as information only.
     - Tests: field errors, override visibility, acknowledgement error display.
     - _Requirements: 8.5, 8.11, 8.12, 8.13, 12.3_
     - _Depends on: 33.1, Phase gate: 29_
-  - [~] 33.3 Implement the document-type selector with the extract control (Req 8.15)
+  - [x] 33.3 Implement the document-type selector with the extract control (Req 8.15)
     - `DocumentTypeSelector.tsx`: while a Document is NEEDS_REVIEW with `review_reason` `low_confidence`, `unclassified` or `empty_text`, show a selection from {invoice, receipt, contract} and an "Extract as this type" control that calls `extractDocument(id, {documentType})`, then shows the job progress by polling at `getPollIntervalMs()` (Req 12.8). It is hidden for `extraction_invalid` and `validation_failed`, where a plain re-extract or review applies. A 409 or 422 shows the backend message.
     - Tests: shown for the three reasons and hidden for the two others; the request carries the chosen type; polling starts after the 202; 409 and 422 messages; no error styling for the review reason.
     - _Requirements: 8.15, 6.11, 12.8, 12.11_
     - _Depends on: 33.1, Phase gate: 29_
-  - [~] 33.4 Implement the `ReviewCenter` page
+  - [x] 33.4 Implement the `ReviewCenter` page
     - A paged queue (50 per page, oldest first) and a side-by-side view of the extracted fields, the validation failures, the `review_reason`, and the Display_Image of the source page fetched as a blob through `fetchPageImage` (never a Backend URL in an `img src`, Req 12.9). Approve and correct actions with the loading and error rules, and the `DocumentTypeSelector`. The view appears within the loading limits (2 seconds proposed, Req 8.2).
     - Tests: queue order and paging, empty queue, side-by-side content, remaining failures after submit, the 409 message, the image requested through `api.ts` only.
     - _Requirements: 8.1, 8.2, 8.3, 8.9, 12.5, 12.6, 12.9_
     - _Depends on: 33.2, 33.3, Phase gate: 29_
-  - [~] 33.5 Show validation and review state on `DocumentDetails`
+  - [x] 33.5 Show validation and review state on `DocumentDetails`
     - Validation results, the latest review, a "Validate" button (409 message shown) and a link to the Review Center when the status is NEEDS_REVIEW.
     - Tests: rendering with and without a review, validate button states, the "no extraction available" message.
     - _Requirements: 2.3, 7.1, 7.11, 8.1_
     - _Depends on: 33.2, Phase gate: 29_
 
-- [ ] 34. Phase 4 documentation and traceability
-  - [~] 34.1 Update docs for Phase 4
+- [x] 34. Phase 4 documentation and traceability
+  - [x] 34.1 Update docs for Phase 4
     - `docs/api.md` (validate with the input precedence and 409, review with 409 naming the status, review-queue, error codes), `docs/database.md` (validation and review tables, status field rules, acknowledgements), `docs/architecture.md` (validation and review flow, lenient versus strict, escalation, OI-53 risk). Add changed files to the docs test list.
     - _Requirements: 16.4_
     - _Depends on: 31.2, 32.4, Phase gate: 29_
-  - [~] 34.2 Update the traceability matrix and spike results for Phase 4
+  - [x] 34.2 Update the traceability matrix and spike results for Phase 4
     - Fill the Phase 4 rows of `docs/traceability.md`, run `.\.venv\Scripts\python.exe scripts\check_traceability.py --phase 4`, and update `docs/spikes/README.md` (no new spike in this phase; state that explicitly).
     - _Requirements: 20.13, 20.15, 20.16_
     - _Depends on: 30.5, 31.3, 31.4, 32.5, 32.6, 32.7, 32.8, 33.4, 33.5, 34.1, Phase gate: 29_
 
-- [~] 35. Checkpoint - Phase 4 complete (validation and review)
+- [x] 35. Checkpoint - Phase 4 complete (validation and review)
   - Stop and ask the user for approval. Run the full backend and frontend suites (all exit 0, zero failed, zero skipped), including the Phase 4 recovery scenario tests (task 32.8). Run `check_traceability.py --phase 4`.
   - Present the results and record `Checkpoint 35: APPROVED <date>` or the requested changes in `docs/decisions.md`. No Phase 5 task may start until this is recorded.
   - Ensure all tests pass, ask the user if questions arise.

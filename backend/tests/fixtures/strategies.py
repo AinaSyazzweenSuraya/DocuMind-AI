@@ -95,3 +95,74 @@ stored_extraction_strategy = st.one_of(
     ),
     st.tuples(st.none(), st.text(max_size=60), st.sampled_from(["failed", "invalid"])),
 )
+
+
+# --------------------------------------------------------------------------
+# Lenient invoice data for the validation-rule property test (task 30.5).
+# Each draw is a (data, plan) pair; ``plan`` holds the facts the oracle needs.
+# --------------------------------------------------------------------------
+_DATE_CHOICES = st.sampled_from(
+    [None, "", "   ", "2024-02-29", "31/12/2023", " 2023-01-05 ", "2023-02-30", "2023-13-01",
+     "29/02/2023", "garbage", "2023/01/05", "5/1/2023"]
+)
+_TEXT_CHOICES = st.sampled_from([None, "", "  \t ", "Acme Ltd", "  ACME   ltd ", "Beta"])
+
+
+def _cents(c: int) -> str:
+    sign = "-" if c < 0 else ""
+    c = abs(c)
+    return f"{sign}{c // 100}.{c % 100:02d}"
+
+
+@st.composite
+def lenient_invoice_case(draw):
+    n = draw(st.integers(min_value=0, max_value=4))
+    amounts = [draw(st.integers(min_value=0, max_value=1_000_000)) for _ in range(n)]
+    tax_mode = draw(st.sampled_from(["missing", "ok", "bad"]))
+    tax = draw(st.integers(min_value=0, max_value=100_000))
+    total_mode = draw(st.sampled_from(["ok", "ok", "missing", "bad", "negative", "huge"]))
+    offset = draw(st.integers(min_value=-3, max_value=3))
+    expected = sum(amounts) + (tax if tax_mode == "ok" else 0)
+    data: dict = {
+        "vendor_name": draw(_TEXT_CHOICES),
+        "invoice_number": draw(_TEXT_CHOICES),
+        "invoice_date": draw(_DATE_CHOICES),
+        "due_date": draw(_DATE_CHOICES),
+        "line_items": [{"description": "x", "amount": _cents(a)} for a in amounts],
+    }
+    total_cents: int | None
+    if total_mode == "ok":
+        total_cents = max(expected + offset, 0)
+        data["total_amount"] = _cents(total_cents)
+    elif total_mode == "negative":
+        total_cents = -(abs(expected + offset) + 1)
+        data["total_amount"] = _cents(total_cents)
+    elif total_mode == "huge":
+        total_cents = 100_000_000_000 + abs(offset)
+        data["total_amount"] = _cents(total_cents)
+    elif total_mode == "bad":
+        total_cents = None
+        data["total_amount"] = "abc"
+    else:
+        total_cents = None
+        data["total_amount"] = draw(st.sampled_from([None, "", "  "]))
+    if tax_mode == "ok":
+        data["tax_amount"] = _cents(tax)
+    elif tax_mode == "bad":
+        data["tax_amount"] = "n/a"
+    plan = {
+        "amounts": amounts,
+        "tax_mode": tax_mode,
+        "tax": tax,
+        "total_mode": total_mode,
+        "total_cents": total_cents,
+        "expected": expected,
+    }
+    return data, plan
+
+
+# Task 31.4: (data, has_earlier_duplicate, status) for the validation idempotence property.
+@st.composite
+def validation_idempotence_case(draw):
+    data, _plan = draw(lenient_invoice_case())
+    return data, draw(st.booleans()), draw(st.sampled_from(["COMPLETED", "PROCESSING", "NEEDS_REVIEW"]))

@@ -19,10 +19,15 @@ from app.models.document import Document
 from app.repositories import (
     audit_log_repo, documents_repo, extraction_records_repo, ocr_results_repo, review_records_repo, validation_results_repo,
 )
+from app.models.review_record import ReviewRecord
+from app.schemas.review import ReviewSubmission
+from app.services import review_service
 from app.schemas.documents import (
     DocumentDetail, DocumentRecord, ExtractionOut, JobAccepted, JobRecord, ReviewOut, ValidationOut,
 )
-from app.services import document_service, job_service, resource_gate, retry_service, upload_service
+from app.services import (
+    document_service, job_service, resource_gate, retry_service, upload_service, validation_service,
+)
 from app.services.stages.base import NullVectorStore
 from app.services.status_service import Status, StatusTransitionService, can_transition
 
@@ -230,6 +235,110 @@ async def extract_document(document_id: str, request: Request, db: Session = Dep
         raise
     request.app.state.jobs.enqueue(job_id)  # only after the commit
     return JobAccepted(job_id=job_id, status="PROCESSING", job_status="queued")
+
+
+def _validator_for(request: Request):
+    """Stage bundle validator, else app.state.validator, else the rule-based one over the SQL duplicate lookup."""
+    from app.repositories.duplicate_lookup_repo import SqlDuplicateLookup
+    from app.services.ai.validate import RuleBasedValidator
+
+    state = request.app.state
+    bundle = getattr(state, "stages", None)
+    validator = getattr(bundle, "validator", None) if bundle is not None else None
+    validator = validator or getattr(state, "validator", None)
+    if validator is not None:
+        return validator
+    lookup = getattr(bundle, "duplicate_lookup", None) if bundle is not None else None
+    lookup = lookup or getattr(state, "duplicate_lookup", None) or SqlDuplicateLookup(state.session_factory)
+    return RuleBasedValidator(lookup)
+
+
+@router.post("/documents/{document_id}/validate")
+def validate_document_endpoint(
+    document_id: str,
+    request: Request,
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> list[ValidationOut]:
+    """Run the Validator synchronously (Req 7.1, 7.2). 404 unknown, 422 untyped, 409 no extraction."""
+    doc = db.get(Document, document_id)
+    if doc is None:
+        raise NotFoundError("The requested resource was not found.")
+    if doc.document_type not in EXTRACTABLE_TYPES:
+        raise DocumentNotEligibleError(
+            "The document has no validatable type (invoice, receipt or contract); it cannot be validated."
+        )
+    try:
+        rows = validation_service.validate_document(
+            db, document_id,
+            validator=_validator_for(request),
+            status_service=StatusTransitionService(),
+            confidence_threshold=settings.CONFIDENCE_THRESHOLD,
+            actor="api",
+        )
+        out = [ValidationOut.model_validate(r, from_attributes=True) for r in rows]
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    return out
+
+
+def _check_reviewable(db: Session, document_id: str) -> None:
+    """404 / 409 checks that precede body validation (design 7.4)."""
+    doc = db.get(Document, document_id)
+    if doc is None:
+        raise NotFoundError("The requested resource was not found.")
+    db.refresh(doc)
+    if doc.status != Status.NEEDS_REVIEW.value:
+        raise ConflictError(
+            f"Cannot review: the document status is {doc.status}, only NEEDS_REVIEW documents can be reviewed."
+        )
+
+
+@router.post("/documents/{document_id}/review")
+async def submit_document_review(
+    document_id: str, request: Request, db: Session = Depends(get_db)
+) -> dict:
+    """Submit a review (Req 8.3). 404, 409 naming the status, 422 VALIDATION_ERROR with fields.
+    200 body: the review record fields plus ``status`` and ``remaining_failures``."""
+    raw = await request.body()
+    try:
+        payload = json.loads(raw) if raw.strip() else None
+    except ValueError:
+        _check_reviewable(db, document_id)
+        raise ValidationAppError(fields={"body": "must be valid JSON"}) from None
+    try:
+        if not isinstance(payload, dict):
+            raise ValueError
+        body = ReviewSubmission.model_validate(payload)
+    except PydanticValidationError as exc:
+        _check_reviewable(db, document_id)
+        fields: dict[str, str] = {}
+        for err in exc.errors():
+            key = ".".join(str(p) for p in err["loc"]) or "body"
+            fields[key] = err["msg"]
+        raise ValidationAppError(fields=fields) from None
+    except ValueError:
+        _check_reviewable(db, document_id)
+        raise ValidationAppError(fields={"body": "must be a JSON object"}) from None
+
+    state = request.app.state
+    bundle = getattr(state, "stages", None)
+    vector_store = getattr(bundle, "vector_store", None) if bundle is not None else None
+    vector_store = vector_store or getattr(state, "vector_store", None) or NullVectorStore()
+    outcome = review_service.submit_review(
+        db, document_id, body, _validator_for(request), StatusTransitionService(),
+        vector_store=vector_store,
+    )
+    record = db.get(ReviewRecord, outcome.review_record_id)
+    result = ReviewOut.model_validate(record, from_attributes=True).model_dump(mode="json")
+    result["status"] = outcome.status
+    result["remaining_failures"] = [
+        {"validation_rule": r.rule_name, "result": "fail", "details": r.details or ""}
+        for r in outcome.remaining_failures
+    ]
+    return result
 
 
 @router.get("/documents/{document_id}/pages/{page}/image")
