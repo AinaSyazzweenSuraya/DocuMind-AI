@@ -5,7 +5,10 @@ import {
   type DashboardStats,
   type DocumentDetail,
   type DocumentRecord,
+  type ChunkRecord,
   type ExtractableDocumentType,
+  type SearchRequest,
+  type SearchResult,
   type HealthStatus,
   type JobAccepted,
   type JobStatus,
@@ -234,4 +237,14 @@ export function submitReview(
 /** NEEDS_REVIEW documents, oldest first, 50 per page. `page` is 1-based and sent as ?page=. */
 export function getReviewQueue(page = 1, options: RequestOptions = {}): Promise<DocumentRecord[]> {
   return apiRequest<DocumentRecord[]>({ method: 'GET', url: '/api/review-queue', params: { page } }, options)
+}
+
+/** POST /api/search. 422 (VALIDATION_ERROR) and 503 (SEARCH_UNAVAILABLE) surface as ApiError. */
+export function search(body: SearchRequest, options: RequestOptions = {}): Promise<SearchResult[]> {
+  return apiRequest<SearchResult[]>({ method: 'POST', url: '/api/search', data: body }, options)
+}
+
+/** GET /api/documents/{id}/chunks; 404 surfaces as ApiError. */
+export function getChunks(id: string, options: RequestOptions = {}): Promise<ChunkRecord[]> {
+  return apiRequest<ChunkRecord[]>({ method: 'GET', url: docUrl(id, '/chunks') }, options)
 }

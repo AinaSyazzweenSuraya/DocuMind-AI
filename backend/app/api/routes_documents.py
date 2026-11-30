@@ -17,7 +17,7 @@ from app.repositories.documents_repo import PathEscapeError
 from app.services.preprocessing.page_store import PageImageStore
 from app.models.document import Document
 from app.repositories import (
-    audit_log_repo, documents_repo, extraction_records_repo, ocr_results_repo, review_records_repo, validation_results_repo,
+    audit_log_repo, document_chunks_repo, documents_repo, extraction_records_repo, ocr_results_repo, review_records_repo, validation_results_repo,
 )
 from app.models.review_record import ReviewRecord
 from app.schemas.review import ReviewSubmission
@@ -28,7 +28,7 @@ from app.schemas.documents import (
 from app.services import (
     document_service, job_service, resource_gate, retry_service, upload_service, validation_service,
 )
-from app.services.stages.base import NullVectorStore
+from app.bootstrap.vectors import resolve_vector_store
 from app.services.status_service import Status, StatusTransitionService, can_transition
 
 router = APIRouter(prefix="/api")
@@ -107,9 +107,7 @@ def delete_document_endpoint(
 ) -> Response:
     """Ordered delete: vectors, files, then the row (design 8.4). 409 while PROCESSING."""
     state = request.app.state
-    bundle = getattr(state, "stages", None)
-    vector_store = getattr(bundle, "vector_store", None) if bundle is not None else None
-    vector_store = vector_store or getattr(state, "vector_store", None) or NullVectorStore()
+    vector_store = resolve_vector_store(request.app)
     document_service.delete_document(
         db,
         document_id,
@@ -323,10 +321,7 @@ async def submit_document_review(
         _check_reviewable(db, document_id)
         raise ValidationAppError(fields={"body": "must be a JSON object"}) from None
 
-    state = request.app.state
-    bundle = getattr(state, "stages", None)
-    vector_store = getattr(bundle, "vector_store", None) if bundle is not None else None
-    vector_store = vector_store or getattr(state, "vector_store", None) or NullVectorStore()
+    vector_store = resolve_vector_store(request.app)
     outcome = review_service.submit_review(
         db, document_id, body, _validator_for(request), StatusTransitionService(),
         vector_store=vector_store,
@@ -364,6 +359,20 @@ def get_page_image(
     if not path.is_file():
         raise NotFoundError(f"The {variant} image for page {page} was not produced.")
     return FileResponse(path, media_type="image/png")
+
+
+@router.get("/documents/{document_id}/chunks")
+def list_document_chunks(document_id: str, db: Session = Depends(get_db)) -> list[dict]:
+    """The document's chunks in chunk_index order (task 39.6). 404 for an unknown document."""
+    if db.get(Document, document_id) is None:
+        raise NotFoundError("The requested resource was not found.")
+    return [
+        {
+            "id": c.id, "document_id": c.document_id, "page_number": c.page_number,
+            "chunk_index": c.chunk_index, "chunk_text": c.chunk_text,
+        }
+        for c in document_chunks_repo.list_by_document(db, document_id)
+    ]
 
 
 @router.get("/documents/{document_id}/jobs")

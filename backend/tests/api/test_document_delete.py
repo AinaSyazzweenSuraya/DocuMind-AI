@@ -9,13 +9,17 @@ from app.models.document import Document
 from app.models.processing_job import ProcessingJob
 from app.services import document_service, job_service
 from tests.api.test_ocr_and_job_endpoints import _pdf, _set_status, _uploaded, ctx  # noqa: F401
-from tests.fixtures.fakes import FakeOcrEngine
+from tests.fixtures.fakes import FakeEmbedder, FakeOcrEngine
 
 
 class RecordingVectors:
     def __init__(self):
         self.deleted: list[str] = []
         self.fail = False
+        self.points = []
+
+    def upsert(self, points):
+        self.points.extend(points)
 
     def delete_document(self, document_id):
         if self.fail:
@@ -26,7 +30,8 @@ class RecordingVectors:
 def _build(ctx, vectors):  # noqa: F811
     c, factory = ctx(FakeOcrEngine(default_text="hi"))
     c.app.state.stages = SimpleNamespace(
-        ocr=c.app.state.stages.ocr, classifier=c.app.state.stages.classifier, vector_store=vectors
+        ocr=c.app.state.stages.ocr, classifier=c.app.state.stages.classifier, vector_store=vectors,
+        embedder=FakeEmbedder(),
     )
     doc_id = _uploaded(c, factory)
     data = Path(c.app.state.settings.DATA_DIR)

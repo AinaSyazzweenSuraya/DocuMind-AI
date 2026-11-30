@@ -33,6 +33,23 @@ def list_by_document(session: Session, document_id: str) -> list[DocumentChunk]:
             .execution_options(populate_existing=True)
         )
     )
+def delete_by_ids(session: Session, ids: Iterable[int]) -> int:
+    """Delete chunks by primary key; returns the number removed."""
+    id_list = list(ids)
+    if not id_list:
+        return 0
+    res = session.execute(delete(DocumentChunk).where(DocumentChunk.id.in_(id_list)))
+    session.expire_all()
+    return res.rowcount or 0
+def replace_chunks(session: Session, document_id: str, chunks: Iterable[Mapping[str, object]]) -> list[DocumentChunk]:
+    """Atomically swap the document's chunks: delete old rows, insert new ones.
+    Runs inside a SAVEPOINT in the caller's transaction, so a failure leaves the
+    previous rows untouched. The caller commits.
+    """
+    new_chunks = list(chunks)
+    with session.begin_nested():
+        delete_by_document(session, document_id)
+        return bulk_insert(session, document_id, new_chunks)
 def delete_by_document(session: Session, document_id: str) -> int:
     """Delete every chunk of the document; returns the number removed."""
     res = session.execute(delete(DocumentChunk).where(DocumentChunk.document_id == document_id))

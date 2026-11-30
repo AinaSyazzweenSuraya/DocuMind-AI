@@ -66,7 +66,8 @@ def _run(ctx: StageContext) -> None:
                 claimed, lambda s, st=stage: job_service.update_stage_progress(s, claimed.job_id, st, status="skipped")
             )
             continue
-        res = ex.run_stage_with_retry(claimed, stage, lambda timeout_s, b=body: b(ctx, timeout_s), ctx.settings.JOB_BUDGET_S)
+        stage_timeout = getattr(ctx.settings, "INDEX_TIMEOUT_S", ctx.settings.JOB_BUDGET_S) if stage == "indexing" else ctx.settings.JOB_BUDGET_S
+        res = ex.run_stage_with_retry(claimed, stage, lambda timeout_s, b=body: b(ctx, timeout_s), stage_timeout)
         if res.status != "ok":  # "failed": job and Document already FAILED; "fenced": the job is no longer ours
             return
         outcome = res.value

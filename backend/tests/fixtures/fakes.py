@@ -12,6 +12,7 @@ import math
 import struct
 import time
 import zlib
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -119,9 +120,26 @@ class InMemoryVectorStore:
         for p in points:
             self.points[p.id] = p
 
-    def search(self, vector: list[float], top_k: int, timeout_s: float) -> list[VectorHit]:
+    def search(
+        self,
+        vector: list[float],
+        top_k: int,
+        timeout_s: float,
+        *,
+        document_id: str | None = None,
+        exclude_document_ids: Iterable[str] | None = None,
+        document_type: str | None = None,
+    ) -> list[VectorHit]:
+        """Cosine top-k; optional ``document_id``/``document_type`` must-match and ``exclude_document_ids`` must_not filters."""
         self._check()
-        hits = [VectorHit(p.id, _cosine(vector, p.vector), dict(p.payload)) for p in self.points.values()]
+        excluded = set(exclude_document_ids or ())
+        hits = [
+            VectorHit(p.id, _cosine(vector, p.vector), dict(p.payload))
+            for p in self.points.values()
+            if (document_id is None or p.payload.get("document_id") == document_id)
+            and (document_type is None or p.payload.get("document_type") == document_type)
+            and p.payload.get("document_id") not in excluded
+        ]
         hits.sort(key=lambda h: (-h.score, h.id))
         return hits[:top_k]
 
@@ -344,15 +362,22 @@ def make_pdf_bytes(pages: int = 1) -> bytes:
     return out
 
 def pipeline_stages(
-    ocr: Any, classifier: Any | None = None, extractor: Any | None = None, validator: Any | None = None
+    ocr: Any, classifier: Any | None = None, extractor: Any | None = None, validator: Any | None = None,
+    indexer: Any | None = None, embedder: Any | None = None, vector_store: Any | None = None,
 ) -> Any:
     """Stage bundle for `create_app(stages=...)` in tests that run the real pipeline.
 
-    The classifier defaults to an "unclassified" fake so no test ever reaches a real Ollama.
+    The classifier defaults to an "unclassified" fake so no test ever reaches a real Ollama. The indexer
+    defaults to one built from ``FakeEmbedder`` + ``InMemoryVectorStore`` (exposed as ``embedder`` and
+    ``vector_store``); it is built lazily from the app's session factory, so no test loads the real
+    embedding model or opens Qdrant.
     """
     from types import SimpleNamespace
 
+    embedder = embedder or FakeEmbedder()
+    vector_store = vector_store or InMemoryVectorStore()
     return SimpleNamespace(
         ocr=ocr, classifier=classifier or FakeClassifier(ClassificationResult("unclassified", None)),
         extractor=extractor or FakeExtractor(), validator=validator or FakeValidator(),
+        indexer=indexer, embedder=embedder, vector_store=vector_store,
     )

@@ -985,187 +985,187 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
 
 ### Phase 5: Document Search (embeddings, Qdrant, chunking, indexing, keyword, semantic, hybrid)
 
-- [ ] 36. Embeddings and the vector store
-  - [~] 36.1 Implement `SentenceTransformerEmbedder`
+- [x] 36. Embeddings and the vector store
+  - [x] 36.1 Implement `SentenceTransformerEmbedder`
     - Add `sentence-transformers` (version and license in `docs/licenses.md`). In `services/ai/embed.py` lazy-load the model chosen in `docs/spikes/embedding.md` (task 1.6), expose `embed(texts)` and `dim`, log a warning when a chunk exceeds the model's `max_seq_length` (OI-45), run locally only, and raise a typed error naming the embedding component on failure. Create it once in `app/bootstrap/embedder.py`.
     - Tests (unit with a fake model): dimension, batch order, truncation warning, failure mapping. A `live` test with the real model that fails if it is missing.
     - _Requirements: 9.4, 18.1, 18.4_
     - _Depends on: 1.6, Phase gate: 35_
-  - [~] 36.2 Implement `QdrantVectorStore`
+  - [x] 36.2 Implement `QdrantVectorStore`
     - Add `qdrant-client` (version and license in `docs/licenses.md`). In `services/ai/retrieve.py` implement the `VectorStore` Protocol in the mode recorded in `docs/spikes/qdrant-mode.md` (task 1.5; `QDRANT_URL` server mode or `QDRANT_LOCAL_PATH` local mode): create collection `documind_chunks` with cosine distance and `embedder.dim`; `upsert` points with deterministic ids `uuid5(NAMESPACE, f"{document_id}:{chunk_index}")` and payload `{document_id, page_number, chunk_index, document_type, chunk_text}`; `delete_document` by `document_id` filter; `set_document_type`; `search` with the 5 s `VECTOR_TIMEOUT_S` and an optional `must_not` filter on a set of document ids; `health`; typed error mapping. Create it once in `app/bootstrap/vectors.py`.
     - Tests: unit tests for payload shape, id determinism, the filter and error mapping with a stubbed client; the contract test of task 36.5.
     - _Requirements: 9.5, 10.2, 10.8_
     - _Depends on: 1.5, 36.1, Phase gate: 35_
-  - [~] 36.3 Extend `InMemoryVectorStore` with cosine search and filtering
+  - [x] 36.3 Extend `InMemoryVectorStore` with cosine search and filtering
     - Extend the fake in `tests/fixtures/fakes.py` only (single owner, task 12.2): cosine similarity search, payload filter by `document_id`, a `must_not` document-id filter, `set_document_type`, ordered top-k and failure injection for the new methods.
     - Tests (unit): similarity ordering, delete by document, exclusion filter, failure injection.
     - _Requirements: 9.5, 10.2, 10.12, 20.4_
     - _Depends on: Phase gate: 35_
-  - [~] 36.4 Wire the Qdrant health probe, singleton and warm-up
+  - [x] 36.4 Wire the Qdrant health probe, singleton and warm-up
     - Register the real Qdrant probe with `health_service` and extend `app/bootstrap/warmup.py` to embed one dummy sentence and touch the collection. Qdrant and Ollama ports stay bound to loopback in every documented command.
     - Tests: health shows `vector_store` available or unavailable with the fake; a warm-up failure does not block startup.
     - _Requirements: 13.1, 13.3, 15.8_
     - _Depends on: 36.1, 36.2, Phase gate: 35_
-  - [~] 36.5 Add the `VectorStore` contract tests
+  - [x] 36.5 Add the `VectorStore` contract tests
     - One parametrized contract suite (upsert, search ordering, delete by document, exclusion filter, set document type, failure behavior) runs against `InMemoryVectorStore` and against `QdrantVectorStore` in embedded local mode (no service needed, so it is in the default suite). If spike 1.5 chose server mode, the real-store run carries the `live` marker and fails if Qdrant is down.
     - _Requirements: 9.5, 10.2, 20.1_
     - _Depends on: 36.2, 36.3, Phase gate: 35_
 
-- [ ] 37. Chunking, chunk storage and the keyword index
-  - [~] 37.1 Implement the chunker
+- [x] 37. Chunking, chunk storage and the keyword index
+  - [x] 37.1 Implement the chunker
     - `services/chunking.py`: split per page on blank lines and sentence ends, hard-cut only a sentence longer than `CHUNK_MAX_CHARS` (setting, default 500), no overlap, never span pages, `chunk_index` from 0 increasing by 1 in reading order across the Document, each chunk 1 to `CHUNK_MAX_CHARS` characters. Only OCR text is chunked (Req 9.1).
     - Tests (unit): boundaries, a long sentence, an empty page, multi-page indices, a non-default `CHUNK_MAX_CHARS`.
     - _Requirements: 9.1_
     - _Depends on: Phase gate: 35_
-  - [~] 37.2 Write property test for chunking
+  - [x] 37.2 Write property test for chunking
     - **Property 18: Chunking respects size, ordering, and page attribution**
     - **Validates: Requirements 9.1, 9.3**
     - Include that changing corrected or extracted values does not change the chunks produced from the same OCR text.
     - _Depends on: 37.1, 38.1, Phase gate: 35_
-  - [~] 37.3 Extend the `document_chunks` repository
+  - [x] 37.3 Extend the `document_chunks` repository
     - Bulk insert, delete by document, delete by ids, list by document ordered by `chunk_index`, and a transactional `replace_chunks(session, document_id, chunks)` that deletes the old rows and inserts the new ones in the caller's transaction.
     - Tests (integration): bulk insert, uniqueness, replace atomicity (an injected failure rolls back to the previous rows).
     - _Requirements: 9.3, 9.8_
     - _Depends on: Phase gate: 35_
-  - [~] 37.4 Add the FTS5 migration
+  - [x] 37.4 Add the FTS5 migration
     - Alembic migration (explicit SQL) that first checks `sqlite_compileoption_used('ENABLE_FTS5')` and fails with a clear message, then creates `chunks_fts` (`content='document_chunks'`, `content_rowid='id'`, `unicode61`) and the insert, delete and update triggers of design 8.3. If `docs/spikes/embedding.md` (task 1.6) found FTS5 missing, implement the recorded fallback instead and justify it in `docs/decisions.md`. Re-run the Property 5 test (task 17.6) so its schema discovery covers the FTS table.
     - Tests (integration): inserted chunks are searchable, a cascade delete removes FTS rows through the triggers, the migration is part of the test template database.
     - _Requirements: 10.1, 22.7, 2.6_
     - _Depends on: 1.6, 37.3, Phase gate: 35_
-  - [~] 37.5 Implement query escaping and the FTS5 keyword retriever
+  - [x] 37.5 Implement query escaping and the FTS5 keyword retriever
     - In `services/ai/retrieve.py`: `fts_query(user_query)` extracts `\w+` tokens (at most 32), quotes each and joins with ` OR ` (no tokens returns None, which yields an empty result list); `keyword_search` runs `bm25(chunks_fts)` with a bound parameter and returns higher-is-better scores (`-bm25`) with the top 50 candidates. It reads only `document_chunks` and `chunks_fts`: it never consults `index_status`, the Vector_Store or the Embedding_Model (Req 10.11).
     - Tests (unit and integration): quotes, asterisks, parentheses, colons, hyphens, carets, AND, OR, NOT, NEAR and non-ASCII never raise; ranking by relevance; the query is a bound parameter.
     - _Requirements: 10.1, 10.9, 10.11, 22.7_
     - _Depends on: 36.2, 37.4, Phase gate: 35_
-  - [~] 37.6 Write property test for keyword query escaping
+  - [x] 37.6 Write property test for keyword query escaping
     - **Property 47: Keyword query escaping never raises and never changes query structure**
     - **Validates: Requirements 10.9, 10.7**
     - _Depends on: 37.5, Phase gate: 35_
 
-- [ ] 38. Indexer (SQLite first, then embeddings, then Qdrant)
-  - [~] 38.1 Implement the indexing happy path in the required order
+- [x] 38. Indexer (SQLite first, then embeddings, then Qdrant)
+  - [x] 38.1 Implement the indexing happy path in the required order
     - `services/indexing_service.py` (the Indexer) reads OCR text only and writes in this fixed order (design 9.4): (1) chunk in memory; (2) ONE SQLite transaction that replaces `document_chunks` and the FTS rows (via the triggers), then COMMIT, before any embedding or vector write (Req 9.3); (3) generate one embedding per chunk with the local Embedding_Model (Req 9.4); (4) in Qdrant delete all points whose payload `document_id` equals the Document id, then upsert one point per chunk with deterministic ids `uuid5(NAMESPACE, f"{document_id}:{chunk_index}")` and payload `{document_id, page_number, chunk_index, document_type, chunk_text}` (`unclassified` until classified); (5) set `index_status='indexed'` last, only after the upsert succeeded (Req 9.10).
     - Tests (integration with `FakeEmbedder` and `InMemoryVectorStore`): chunks and FTS rows exist before the first embedding call (an ordering spy); one vector per chunk with the payload; only OCR text is used; `index_status` set last.
     - _Requirements: 9.1, 9.3, 9.4, 9.5, 9.10_
     - _Depends on: 36.1, 36.3, 37.1, 37.3, 37.4, Phase gate: 35_
-  - [~] 38.2 Implement indexing failure handling with failure-injection tests
+  - [x] 38.2 Implement indexing failure handling with failure-injection tests
     - Empty OCR text creates zero chunks, records "no text available" and sets `index_status='failed'` without failing the Document (classification then yields NEEDS_REVIEW `empty_text`, Req 9.2). An embedding failure for any chunk writes no vector in that attempt, keeps the committed chunks and FTS rows, and sets `index_status='failed'` (Req 9.7). A Qdrant unavailable or rejecting write keeps the committed chunks and FTS rows and sets `index_status='failed'` (Req 9.6). A failure of chunking or of the SQLite transaction rolls back and leaves the previous chunks, FTS rows and vectors unchanged. In every case the Document stays retrievable relationally and keyword search keeps working.
     - Tests (failure injection with the fakes, one test per row of the design 9.4 failure table): chunking error, SQLite transaction error, embedding error on one chunk, Qdrant down, Qdrant rejecting the upsert, empty text; each asserts chunk rows, FTS rows, vectors, `index_status` and that keyword search still returns the chunks.
     - _Requirements: 9.2, 9.6, 9.7, 10.11_
     - _Depends on: 38.1, Phase gate: 35_
-  - [~] 38.3 Implement re-index semantics
+  - [x] 38.3 Implement re-index semantics
     - A re-index whose SQLite transaction fails before COMMIT rolls back and keeps the previous chunks, FTS rows and vectors unchanged (Req 9.9). A re-index whose transaction committed but whose vector write failed leaves the new chunks and FTS rows, sets `index_status='failed'`, and leaves the old vectors possibly stale until the indexing Retry reconciles them. A successful re-index leaves no chunk, FTS row or vector from the previous run (Req 9.8).
     - Tests (integration, injected faults at each step): success replaces everything; failure before COMMIT preserves the previous index; failure after COMMIT leaves `index_status='failed'` and the new chunks.
     - _Requirements: 9.8, 9.9_
     - _Depends on: 38.2, Phase gate: 35_
-  - [~] 38.4 Record indexing failures on the document and job
+  - [x] 38.4 Record indexing failures on the document and job
     - On a terminal indexing error (after the retries of task 16.5) set `failed_stage='indexing'`, `last_error` and `index_status='failed'`, record the error on the job, and let the runner move the Document to FAILED. The committed chunks stay.
     - Tests (integration): FAILED with `failed_stage='indexing'` and the previous data retained after the retries; the audit row carries `failed_stage`.
     - _Requirements: 9.6, 9.7, 14.5, 14.15_
     - _Depends on: 38.3, Phase gate: 35_
-  - [~] 38.5 Write property test for indexing
+  - [x] 38.5 Write property test for indexing
     - **Property 19: Indexing writes chunks first and leaves the document safely queryable on failure**
     - **Validates: Requirements 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.10**
     - _Depends on: 38.4, Phase gate: 35_
-  - [~] 38.6 Write property test for re-indexing
+  - [x] 38.6 Write property test for re-indexing
     - **Property 20: Re-indexing replaces chunks atomically and never leaves stale chunks or vectors after success**
     - **Validates: Requirements 9.8, 9.9, 9.11**
     - _Depends on: 38.4, 39.2, Phase gate: 35_
 
-- [ ] 39. Indexing in the pipeline, indexing Retry and the chunks endpoint
-  - [~] 39.1 Add the indexing stage to the pipeline plan
+- [x] 39. Indexing in the pipeline, indexing Retry and the chunks endpoint
+  - [x] 39.1 Add the indexing stage to the pipeline plan
     - `app/services/stages/indexing.py`: run indexing right after OCR whenever OCR text exists, independent of classification, validation or review (a NEEDS_REVIEW document is indexed too), with `INDEX_TIMEOUT_S` and the retries of task 16.5. The plan order is preprocessing, ocr, indexing, classification, extraction, validation. After a successful classification or an override, call `VectorStore.set_document_type` best effort. A terminal indexing failure ends FAILED with `failed_stage='indexing'`; the "no text available" outcome for empty OCR text is a stage note, not a failure.
     - Tests (integration with fakes): indexing precedes classification; it runs for unclassified documents; retries then FAILED with `failed_stage='indexing'`; an empty-text document ends NEEDS_REVIEW `empty_text` with `index_status='failed'` and no `failed_stage`; the Phase 3 and 4 pipeline tests still pass with indexing registered.
     - _Requirements: 14.1, 9.1, 9.2, 14.7_
     - _Depends on: 38.4, Phase gate: 35_
-  - [~] 39.2 Implement the indexing Retry (reuse the stored chunks)
+  - [x] 39.2 Implement the indexing Retry (reuse the stored chunks)
     - Add `indexing` to `retry_service`: a FAILED Document with `failed_stage='indexing'` runs `index_document(document_id, reuse_chunks=True)`: load the stored `document_chunks` (create them from the stored OCR text only when none are stored), re-embed them, delete the Document's points by `document_id`, upsert one point per chunk with the deterministic ids, set `index_status='indexed'` (Req 9.11). It makes zero calls to OCR, classification or extraction for results that already exist, then runs the stages of the plan that never ran (classification, extraction, validation) and the decision step, so the final status comes from `decide_escalation` (Req 23.12, design 3.5.1). A repeated Vector_Store or embedding failure ends FAILED again with `failed_stage='indexing'` and the stored chunks unchanged.
     - Tests (integration with fakes, failure injection): the stored chunk ids, texts and `chunk_index` values are unchanged after the Retry; zero OCR calls; the Qdrant collection holds exactly one vector per stored chunk and none stale; a second failure keeps the chunks and allows another Retry; no stored chunks plus stored OCR text creates chunks.
     - _Requirements: 9.11, 23.10, 23.12, 23.13_
     - _Depends on: 39.1, Phase gate: 35_
-  - [~] 39.3 Write property test for the indexing Retry
+  - [x] 39.3 Write property test for the indexing Retry
     - **Property 52: Indexing Retry reuses the stored chunks and repeats no earlier stage**
     - **Validates: Requirements 9.11, 23.10, 23.12, 23.13**
     - _Depends on: 39.2, Phase gate: 35_
-  - [~] 39.4 Write property test for Retry across all stages
+  - [x] 39.4 Write property test for Retry across all stages
     - **Property 51: Retry resumes at the failed stage and repeats no earlier stage**
     - **Validates: Requirements 5.6, 23.8, 23.9, 23.10, 23.11, 23.13, 14.11**
     - For `failed_stage` in preprocessing, ocr, indexing, classification, extraction and validation (including a failure set by the startup sweep and by the watchdog): 202, FAILED to PROCESSING with the fields cleared and kept in the audit row, a job with that `start_stage`, zero calls to any earlier stage module, earlier data unchanged, an end in COMPLETED, NEEDS_REVIEW with the matching reason (a resumed classification never ends FAILED for uncertainty) or FAILED again; and 404 or 409 naming the status for a missing or non-FAILED Document with no job and no change.
     - _Depends on: 39.2, Phase gate: 35_
-  - [~] 39.5 Extend Property 50 with the indexing stage
+  - [x] 39.5 Extend Property 50 with the indexing stage
     - Extend the generator of the Property 50 test (task 32.7) with an injected technical failure and an empty-text outcome at the indexing stage, and re-run it. Property 50 itself keeps its single test task (32.7); this task only widens its inputs.
     - _Requirements: 14.9, 14.14, 9.2_
     - _Depends on: 39.1, Phase gate: 35_
-  - [~] 39.6 Implement `GET /api/documents/{id}/chunks`
+  - [x] 39.6 Implement `GET /api/documents/{id}/chunks`
     - Returns the Document's chunks in `chunk_index` order; 404 for an unknown document. Add the route to `routes_documents.py`.
     - Tests (API): ordering, 404.
     - _Requirements: 9.3_
     - _Depends on: 37.3, Phase gate: 35_
-  - [~] 39.7 Write the full-pipeline integration tests
+  - [x] 39.7 Write the full-pipeline integration tests
     - Fakes for every stage: a clean invoice reaches COMPLETED with `index_status='indexed'`; a failing rule reaches NEEDS_REVIEW with the document already indexed; an OCR re-run resets and re-indexes; a review does not change chunks.
     - _Requirements: 9.1, 14.13, 23.6, 20.1_
     - _Depends on: 39.1, Phase gate: 35_
-  - [~] 39.8 Write the Phase 5 recovery scenario tests (design 23)
+  - [x] 39.8 Write the Phase 5 recovery scenario tests (design 23)
     - Scenario 5: an indexing failure (embedding error, and Qdrant down) after 3 retries ends FAILED with `failed_stage=indexing`, `index_status=failed`, chunks and FTS rows kept; keyword search still returns them; semantic and hybrid search exclude the Document; `POST /retry` after Qdrant recovers reuses the chunks, sets `index_status=indexed` and ends COMPLETED or NEEDS_REVIEW. Plus an empty-text Document (NEEDS_REVIEW `empty_text` with `index_status=failed`, no `failed_stage`). Each case asserts that every observed `audit_log` transition is in `TRANSITIONS`.
     - _Requirements: 23.14, 9.6, 9.7, 9.11, 10.11, 10.12, 23.12_
     - _Depends on: 39.2, Phase gate: 35_
 
-- [ ] 40. Search service
-  - [~] 40.1 Implement the scoring functions
+- [x] 40. Search service
+  - [x] 40.1 Implement the scoring functions
     - Pure functions in `retrieve.py`: semantic `(s+1)/2` clamped to 0..1; keyword `-bm25` min-max normalized over the candidate set (1.0 for all when equal); hybrid `0.5 * keyword_norm + 0.5 * semantic` with 0 for a chunk absent from one retriever; ties broken by `(document_id, chunk_index)`; top 50 candidates per retriever and top 10 results.
     - Tests (unit): each formula, an equal-score set, an absent component, determinism.
     - _Requirements: 10.1, 10.2, 10.3_
     - _Depends on: 37.5, Phase gate: 35_
-  - [~] 40.2 Implement `HybridRetriever` with the index-status rules
+  - [x] 40.2 Implement `HybridRetriever` with the index-status rules
     - `HybridRetriever(keyword, vectors, embedder)` in `retrieve.py` serves keyword, semantic and hybrid modes (the `Retriever` Protocol). Keyword mode reads SQLite only and never calls the Vector_Store or the Embedding_Model, so it works while Qdrant is down and for `index_status=failed` Documents (Req 10.11). Semantic and hybrid modes read the ids of Documents with `index_status='failed'` from SQLite and pass them to the Vector_Store as a `must_not` filter on `document_id`; hybrid still includes the keyword results of those Documents with a semantic component of 0 (Req 10.12, OI-54 a). A Vector_Store error or `VECTOR_TIMEOUT_S` timeout in semantic or hybrid mode raises `SearchUnavailable` with no partial results.
     - Tests (integration with fakes): each mode; failure gives no partial results; an empty candidate set gives an empty list; keyword results are identical with Qdrant up or down; a failed-index Document never appears in semantic results and appears in hybrid only through its keyword score.
     - _Requirements: 10.1, 10.2, 10.3, 10.7, 10.8, 10.11, 10.12_
     - _Depends on: 36.4, 40.1, Phase gate: 35_
-  - [~] 40.3 Implement `search_service` and `POST /api/search`
+  - [x] 40.3 Implement `search_service` and `POST /api/search`
     - `search_service.py` calls `HybridRetriever` and adds nothing else. `SearchRequest` (`query` 1..1000, whitespace-only rejected by a validator, `mode` Literal keyword, semantic, hybrid). Results carry `document_id`, `page_number >= 1`, `chunk_index >= 0`, `chunk_text`, `score`. Add `routes_search.py` with 200, 422 and 503 `SEARCH_UNAVAILABLE`.
     - Tests (API and validation): each mode, whitespace-only and 1,001-character queries, an invalid and a missing mode.
     - _Requirements: 10.1, 10.2, 10.3, 10.4, 10.5, 10.6_
     - _Depends on: 40.2, Phase gate: 35_
-  - [~] 40.4 Add the explicitly required search tests
+  - [x] 40.4 Add the explicitly required search tests
     - Named tests for Req 10.7 (a query that matches nothing returns a successful empty list), Req 10.8 (the Vector_Store unavailable or slower than 5 s returns the unavailable error and no partial results, for semantic and hybrid), Req 10.9 (special-character queries never raise) and Req 10.11 (keyword search still works with the Vector_Store down), and list them in the matrix for Req 10.10.
     - _Requirements: 10.7, 10.8, 10.9, 10.10, 10.11_
     - _Depends on: 36.3, 40.3, Phase gate: 35_
-  - [~] 40.5 Write property test for search ranking and shape
+  - [x] 40.5 Write property test for search ranking and shape
     - **Property 21: Search ranks, caps, normalizes, and shapes results correctly per mode**
     - **Validates: Requirements 10.1, 10.2, 10.3, 10.4, 10.7**
     - _Depends on: 40.3, Phase gate: 35_
-  - [~] 40.6 Write property test for search input validation
+  - [x] 40.6 Write property test for search input validation
     - **Property 22: Search input validation rejects invalid queries without side effects**
     - **Validates: Requirements 10.5, 10.6**
     - _Depends on: 40.3, Phase gate: 35_
-  - [~] 40.7 Write property test for keyword independence and failed-index exclusion
+  - [x] 40.7 Write property test for keyword independence and failed-index exclusion
     - **Property 53: Keyword search is independent of vectors and index status; semantic and hybrid search exclude failed-index documents**
     - **Validates: Requirements 10.1, 10.11, 10.12**
     - _Depends on: 38.2, 40.3, Phase gate: 35_
 
-- [ ] 41. Frontend: search
-  - [~] 41.1 Add `search` and `getChunks` to `api.ts`
+- [x] 41. Frontend: search
+  - [x] 41.1 Add `search` and `getChunks` to `api.ts`
     - Types `SearchRequest`, `SearchResult`, `ChunkRecord`.
     - Tests (mocked fetch): paths, 422 and 503 mapping.
     - _Requirements: 12.2_
     - _Depends on: Phase gate: 35_
-  - [~] 41.2 Implement `SearchPanel` on the Documents page
+  - [x] 41.2 Implement `SearchPanel` on the Documents page
     - Query box, mode selector, results with a link to the document and page number, an empty state, validation error display and an error with retry.
     - Tests: mode selection, results, an empty result, 422 and 503 display.
     - _Requirements: 10.1, 10.5, 10.6, 10.7, 12.5_
     - _Depends on: 41.1, Phase gate: 35_
 
-- [ ] 42. Phase 5 documentation and traceability
-  - [~] 42.1 Update docs for Phase 5
+- [x] 42. Phase 5 documentation and traceability
+  - [x] 42.1 Update docs for Phase 5
     - `docs/api.md` (search, chunks, 503 code, indexing Retry), `docs/database.md` (chunks, FTS5 migration and triggers, `index_status`), `docs/licenses.md` (embedding model, qdrant-client), `docs/architecture.md` (indexing order and failure table, search flow, hybrid scoring, the Qdrant mode decision, the OI-45 embedding length note). Add changed files to the docs test list.
     - _Requirements: 16.4, 17.3_
     - _Depends on: 39.2, 39.6, 40.3, Phase gate: 35_
-  - [~] 42.2 Update the traceability matrix and spike results for Phase 5
+  - [x] 42.2 Update the traceability matrix and spike results for Phase 5
     - Fill the Phase 5 rows of `docs/traceability.md`, run `.\.venv\Scripts\python.exe scripts\check_traceability.py --phase 5`, and update `docs/spikes/README.md` with the embedding model, the Qdrant mode and the truncation decision as applied.
     - _Requirements: 20.13, 20.15, 20.16_
     - _Depends on: 36.5, 37.2, 37.6, 38.5, 38.6, 39.3, 39.4, 39.5, 39.7, 39.8, 40.4, 40.5, 40.6, 40.7, 41.2, 42.1, Phase gate: 35_
 
-- [~] 43. Checkpoint - Phase 5 complete (indexing and search)
+- [x] 43. Checkpoint - Phase 5 complete (indexing and search)
   - Stop and ask the user for approval. Run the full backend and frontend suites (all exit 0, zero failed, zero skipped), including the failure-injection indexing tests and the Phase 5 recovery scenario tests (task 39.8). Run `check_traceability.py --phase 5` and confirm the embedding and Qdrant spike results are recorded and applied.
   - Present the results and record `Checkpoint 43: APPROVED <date>` or the requested changes in `docs/decisions.md`. No Phase 6 task may start until this is recorded.
   - Ensure all tests pass, ask the user if questions arise.

@@ -17,7 +17,7 @@ from app.models.document import FAILED_STAGES, REVIEW_REASONS, Document
 from app.models.extraction_record import ExtractionRecord
 from app.models.ocr_result import OcrResult
 from app.models.validation_result import ValidationResult
-from app.repositories import extraction_records_repo, ocr_results_repo
+from app.repositories import documents_repo, extraction_records_repo, ocr_results_repo
 from app.services.ai.agent import decide_escalation
 from app.services.ai.validate import ValidationRuleResult
 from app.services.pipeline import _snapshot
@@ -99,11 +99,16 @@ def _seed_outcome(session, doc_id: str, o: dict) -> None:
 def _run(session, doc_id: str, o: dict) -> str:
     """One pipeline run from PROCESSING; returns 'failed' or 'uncertain' or 'clean'."""
     if o["tech_failure"] is not None:
+        if o["tech_failure"] == "indexing":
+            documents_repo.set_index_status(session, doc_id, "failed")  # Indexer._mark_failed (Req 9.2)
         SVC.transition(
             session, doc_id, Status.FAILED, actor="worker", failed_stage=o["tech_failure"], last_error="boom"
         )
         return "failed"
     _seed_outcome(session, doc_id, o)
+    if not any(x.strip() for x in o["texts"]):
+        # indexing stage with empty OCR text: no chunks, index_status=failed, no error (Req 9.2)
+        documents_repo.set_index_status(session, doc_id, "failed")
     escalate, reason = decide_escalation(_snapshot(session, doc_id), THRESHOLD)
     if escalate:
         SVC.transition(
@@ -152,9 +157,17 @@ def test_review_reason_is_never_an_error(actions):
                     # uncertainty never FAILED; a technical failure never NEEDS_REVIEW
                     if outcome == "failed":
                         assert doc.status == "FAILED" and doc.review_reason is None
+                        assert doc.failed_stage == arg["tech_failure"] and doc.last_error
+                        if arg["tech_failure"] == "indexing":
+                            assert doc.index_status == "failed"
                     else:
                         assert doc.status in ("NEEDS_REVIEW", "COMPLETED")
                         assert (doc.status == "NEEDS_REVIEW") == (outcome == "uncertain")
+                        if not any(x.strip() for x in arg["texts"]):
+                            # empty text at indexing: review, not error (Req 14.9, 14.14)
+                            assert doc.status == "NEEDS_REVIEW" and doc.review_reason == "empty_text"
+                            assert doc.index_status == "failed"
+                            assert doc.failed_stage is None and doc.last_error is None
                 elif kind == "approve":
                     if status is Status.NEEDS_REVIEW:
                         SVC.transition(session, doc_id, Status.APPROVED, actor="reviewer")

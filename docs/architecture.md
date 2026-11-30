@@ -97,7 +97,7 @@ sequenceDiagram
 |---|---|---|---|---|
 | Browser to Backend | HTTP/JSON (Axios) | 5173 to 8000 | Sync request/response | All calls through `services/api.ts` (Req 12.2). Page images are fetched as blobs. |
 | Backend to Ollama | HTTP (Ollama REST) | 11434 | Sync call from a worker thread; chat from a request thread | Singleton client with warm-up. |
-| Backend to Qdrant | In-process (embedded local mode) | none | Sync call from worker or request thread | Singleton client on `QDRANT_LOCAL_PATH`; 5 s search timeout (Req 10.8). Embedded mode allows one process to open the path. |
+| Backend to Qdrant | In-process (embedded local mode) | none | Sync call from worker or request thread | Singleton client on `QDRANT_LOCAL_PATH`; `VECTOR_TIMEOUT_S` (5 s) bounds how long a search waits (Req 10.8, see section 8). Embedded mode allows one process to open the path. |
 | Backend to SQLite | SQLAlchemy in-process | file | Sync | WAL, `busy_timeout` 5000 ms; one session per stage. |
 | Backend to file store | Local filesystem | n/a | Sync | Paths stored relative to `DATA_DIR`. |
 | JobRunner to stages | In-process calls | n/a | Background | Upload and trigger endpoints return 202 before heavy work (Req 21.3). |
@@ -290,6 +290,132 @@ The validation input is the latest non-null review `corrected_json`, even when a
 
 `frontend/src/pages/ReviewCenter.tsx` shows a queue on the left (`GET /api/review-queue`, 50 per page, Previous and Next buttons, Next disabled when a page holds fewer than 50 items) and a panel for the selected document on the right. The panel shows the page image with page navigation, the extracted-field form, the type selector for re-extraction, and the validation failures with an acknowledgement control. It calls `POST /validate` when a document is opened. Approve sends `reviewer_status=approved` (no `corrected_json`); Save corrections is enabled after an edit and sends `corrected` with the edited JSON. For an unclassified document the chosen override type is sent as `document_type`. A 422 shows its `fields` next to the inputs, and a 200 shows the new status and the number of remaining failures. Escalated documents carry an "Escalated" badge.
 
+## 8. Phase 5: indexing and search
+
+### Components
+
+| Part | File | Role |
+|---|---|---|
+| Chunker | `backend/app/services/chunking.py` | `chunk_pages` turns `(page_number, ocr_text)` pairs into chunks. |
+| Embedder | `backend/app/services/ai/embed.py`, `backend/app/bootstrap/embedder.py` | `SentenceTransformerEmbedder`, one process-wide instance from `get_embedder`. |
+| Vector store | `backend/app/services/ai/retrieve.py` (`QdrantVectorStore`), `backend/app/bootstrap/vectors.py` | Qdrant client wrapper and the shared `resolve_vector_store`. |
+| Keyword index | `backend/app/db/migrations/versions/0008_chunks_fts.py`, `retrieve.py` (`KeywordIndex`) | FTS5 table `chunks_fts` over `document_chunks`. |
+| Retriever | `retrieve.py` (`HybridRetriever`) | Keyword, semantic and hybrid search with the scoring below. |
+| Indexer | `backend/app/services/indexing_service.py`, `backend/app/services/stages/indexing.py` | Fixed write order and failure handling. The stage runs after OCR and before classification. |
+| Search service and route | `backend/app/services/search_service.py`, `backend/app/api/routes_search.py` | `POST /api/search`. `GET /api/documents/{id}/chunks` is in `routes_documents.py`. See `docs/api.md`. |
+| UI | `frontend/src/components/documents/SearchPanel.tsx` | Search box on the Documents page. |
+| Warm-up | `backend/app/bootstrap/warmup.py` | Optional vector warm-up (`VECTOR_WARMUP`). |
+
+### Chunking
+
+- Per page, text is split on blank lines (paragraphs), then on sentence ends (`.`, `!`, `?` and the full-width forms). Sentences are packed greedily into chunks of at most `CHUNK_MAX_CHARS` characters (default 500, D-CHUNK-500), joined with a single space.
+- A chunk never spans two paragraphs or two pages (page-bounded). Only a sentence longer than the limit is hard-cut, preferably at whitespace. There is no overlap.
+- `chunk_index` is document-wide: it starts at 0 and grows by 1 across all pages in page order. Empty or whitespace-only pages give no chunks. Only OCR pages with status `completed` are chunked.
+- The function is pure and deterministic. `CHUNK_MAX_CHARS` is enforced by the chunker, not by the database schema.
+
+### Embeddings
+
+- `SentenceTransformerEmbedder` uses `sentence-transformers/all-MiniLM-L6-v2` (`EMBEDDING_MODEL`), 384 dimensions. The dimension is read from the model (`dim`), not hard-coded. Vectors are normalised.
+- Lazy load: `torch` and `sentence_transformers` are imported, and the model is loaded, on the first call to `embed` or `dim`, never at import or startup (unless `VECTOR_WARMUP` is on). A load or encode error raises `EmbeddingError`.
+- Offline: the model is loaded from the local cache with the Hugging Face offline flags set by `apply_offline_env` (`OFFLINE_MODE`). No chunk text leaves the machine.
+- torch before paddle (D-TORCH-FIRST): on Windows, importing paddle before torch fails with WinError 127. The embedder imports `torch` first. With `OCR_ISOLATE_PROCESS=true` the OCR worker process owns paddle, so the backend process never imports it. In in-process OCR mode, `app.bootstrap.ocr` imports torch first.
+- OI-45 (embedding input length): the model keeps at most 256 tokens of its input. The spike (`docs/spikes/embedding.md`) measured 100% truncation at 1,000 characters and 0% at 500, with a worst case of 236 of 256 tokens. That is why `CHUNK_MAX_CHARS` is 500. The embedder still logs a warning for any chunk above the token limit (advisory only; the tail of that chunk is not embedded, but the keyword index still sees all of it). If you raise `CHUNK_MAX_CHARS` or change the model, re-check the warning and recreate the collection when the dimension changes.
+
+### Qdrant mode decision
+
+D-26: Qdrant runs in embedded local mode (`QDRANT_LOCAL_PATH`). The core app needs no Qdrant server and no Docker (D-DOCKER-DEFER). Exactly one of `QDRANT_URL` and `QDRANT_LOCAL_PATH` must be set; `QDRANT_URL` selects server mode.
+
+- `QdrantVectorStore` creates the collection `QDRANT_COLLECTION` (default `documind_chunks`) lazily on first use, with cosine distance and the embedder's dimension.
+- Point id: `uuid5(namespace, "<document_id>:<chunk_index>")`, so re-indexing overwrites instead of duplicating.
+- Payload per point: `document_id`, `page_number`, `chunk_index`, `document_type` (`unclassified` when none) and `chunk_text`. A reviewer type override updates `document_type` with `set_document_type`, best effort.
+- Every client error is wrapped in `VectorStoreError`, which maps to `SEARCH_UNAVAILABLE` (503).
+- Embedded mode locks its folder, so only one process can open it. `resolve_vector_store(app)` returns the one shared store: the injected stage bundle's store, then `app.state.vector_store`, else the lazy process-wide client from `get_vector_store`. The indexer, the search service and the warm-up all use it. `close_vector_store` runs at shutdown.
+- `VECTOR_TIMEOUT_S` is not enforced by the Qdrant client in embedded local mode: the client in local mode takes no timeout and ignores the per-query one. The setting is only passed to the client in server mode. In both modes `HybridRetriever` waits at most `VECTOR_TIMEOUT_S` for the embed and vector query and then answers `SEARCH_UNAVAILABLE`. The worker thread it abandoned is not cancelled and runs on until the local call returns.
+
+### Keyword index (FTS5)
+
+Migration `0008_chunks_fts` creates `chunks_fts`, an external-content FTS5 table over `document_chunks` (`content_rowid='id'`, tokenizer `unicode61`). Triggers `document_chunks_ai`, `document_chunks_ad` and `document_chunks_au` keep it in sync on insert, delete (including cascade delete) and update, and the migration rebuilds the index for rows that already exist. The migration stops with a clear error if SQLite has no FTS5. See `docs/database.md`.
+
+Query escaping (`fts_query`): the query is cut into `\w+` tokens, at most 32. Each token is double-quoted and the tokens are joined with `OR`. Words such as AND, OR, NOT and NEAR, and characters such as `*`, `^`, `:`, `-` and parentheses, are therefore plain text and cannot change the query structure. A query with no tokens returns no results.
+
+### Search scoring
+
+| Mode | Candidates | Score of a result |
+|---|---|---|
+| `keyword` | Top 50 chunks by `bm25()` over `chunks_fts` | The bm25 value is negated, then min-max normalised over those 50 candidates to 0 to 1. A single candidate, or equal scores, give 1.0. |
+| `semantic` | Top 50 points by cosine similarity | `(cosine + 1) / 2`, clamped to 0 to 1. |
+| `hybrid` | Union of both candidate sets, matched by `(document_id, chunk_index)` | `0.5 * keyword + 0.5 * semantic`. A chunk missing from one set gets 0 for that part. |
+
+Results are sorted by score, highest first. Ties are broken by `document_id`, then `chunk_index`, both ascending. The first 10 are returned. A result carries the document's `original_filename`, page, chunk index, chunk text and score.
+
+### `index_status` rules
+
+| Mode | Uses `index_status`? |
+|---|---|
+| Keyword | No. It reads `document_chunks` and `chunks_fts` only, so it works with the vector store down, with the embedder missing and for `failed` documents. |
+| Semantic | Excludes the vectors of documents whose `index_status` is `failed`, by a `must_not` filter on `document_id`. |
+| Hybrid | Same exclusion for the vector part. The keyword hits of those documents stay in the results, with a semantic part of 0. |
+
+An embedder or vector store error, or a timeout, in semantic or hybrid mode gives 503 `SEARCH_UNAVAILABLE` with no partial results, even in hybrid mode.
+
+### Indexing order
+
+SQLite is the source of truth. Qdrant is a derived index that can be rebuilt from it. The Indexer reads completed OCR pages only and writes in this order:
+
+1. Chunk in memory (or load the stored chunks on a Retry at indexing).
+2. One SQLite transaction (`BEGIN IMMEDIATE`) replaces the document's `document_chunks`. The triggers write the FTS rows. Commit.
+3. Embed one vector per chunk, only after the commit.
+4. Delete the document's points, then upsert one point per chunk.
+5. Set `index_status='indexed'`, last, only after the upsert succeeded.
+
+### Indexing failure table
+
+| Failure point | Chunks and FTS rows | Vectors | `index_status` | Document status |
+|---|---|---|---|---|
+| Chunking or the SQLite transaction (steps 1 and 2) | Rolled back. The previous ones remain. | Unchanged | Not changed by this attempt | `FAILED`, `failed_stage=indexing`, after the stage retries |
+| Embedding (step 3) | New chunks committed and kept | None written in this attempt | `failed` | `FAILED`, `failed_stage=indexing`, after the stage retries |
+| Vector write (step 4) | New chunks committed and kept | Possibly the previous (stale) ones, or none | `failed` | `FAILED`, `failed_stage=indexing`, after the stage retries |
+| Empty OCR text | Zero chunks | Untouched | `failed` (note "no text available") | Not an error: the run continues and `decide_escalation` gives `NEEDS_REVIEW` with `empty_text` |
+
+Every error in the first three rows is raised as `IndexingError` (with its phase). The stage executor retries the stage up to `STAGE_MAX_RETRIES` times, each attempt limited by `INDEX_TIMEOUT_S`. If `index_status` cannot be recorded as `failed`, that is itself an `IndexingError` (phase `sqlite`).
+
+### Retry at indexing
+
+`POST /retry` on a document with `failed_stage=indexing` queues a job that starts at the `indexing` stage. OCR is not repeated. Because the job starts at `indexing`, the stage calls the Indexer with `reuse_chunks=True`. The stored chunks are reused as they are (rows and ids untouched, step 2 skipped). Chunks are created from the stored OCR text only when none are stored. Embedding, the vector delete and upsert, and `index_status` follow as in the normal order, which also removes any stale vector. Classification, extraction and validation then run. Automatic retries inside a job that started earlier re-run the whole order.
+
+### Search flow
+
+```mermaid
+sequenceDiagram
+    participant U as SearchPanel
+    participant API as POST /api/search
+    participant R as HybridRetriever
+    participant DB as SQLite (chunks_fts, documents)
+    participant E as Embedder
+    participant Q as Qdrant
+    U->>API: {query, mode}
+    API->>API: validate (422 on a bad query or mode)
+    API->>R: search(query, mode, 10)
+    opt keyword or hybrid
+        R->>DB: bm25 over chunks_fts, top 50
+    end
+    opt semantic or hybrid
+        R->>DB: ids of documents with index_status = failed
+        R->>E: embed(query)
+        R->>Q: cosine search, top 50, excluding those ids
+    end
+    R->>R: normalise, combine, rank, keep 10
+    R-->>API: hits (with original_filename)
+    API-->>U: 200 plain array, or 503 SEARCH_UNAVAILABLE
+```
+
+### Search UI
+
+`SearchPanel` (on the Documents page) has a text input, a mode selector (`keyword`, `semantic`, `hybrid`; default `hybrid`) and a Search button. An empty or blank query is stopped in the browser with the message "Enter a search query." and no request is sent. While a request runs it shows a spinner. Each result shows the filename (a link to the document page), page, chunk index, score to three decimals and a snippet of the first 240 characters. No results show "No results found." A 422 shows an "Invalid search query" message and a 503 shows "Search is unavailable right now", each with the server message and a Retry button. The panel calls the API only through `services/api.ts`.
+
+### Vector warm-up
+
+`VECTOR_WARMUP` (`false` in code, `true` in `backend/.env.example`) starts a daemon thread at startup that embeds the text "warm-up" and creates or opens the collection. The model load and the collection check then do not fall on the first search or index run. The thread never blocks startup and never raises; on failure it logs a warning and the first real use tries again. It uses the same shared embedder and `get_vector_store` as the rest of the app.
 ## Transition_Table
 
 Document status changes only through `StatusTransitionService` (`backend/app/services/status_service.py`). A test (`tests/unit/test_transition_docs.py`) compares the table below with the `TRANSITIONS` constant. A self-transition is never permitted.

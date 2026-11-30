@@ -7,6 +7,7 @@ retries it and ends FAILED with ``failed_stage='classification'``. No stage sets
 """
 from __future__ import annotations
 
+from app.core.logging import log_event
 from app.models.document import Document
 from app.repositories import documents_repo, ocr_results_repo
 from app.services.ai.classify import UNCLASSIFIED
@@ -33,6 +34,12 @@ def run(ctx: StageContext, timeout_s: float) -> StageOutcome:
     with ctx.runner.session() as s:
         documents_repo.set_classification(s, ctx.claimed.document_id, result.document_type, result.confidence)
         s.commit()
+    if result.document_type != UNCLASSIFIED:
+        try:  # best effort (task 39.1): keep the vector payload's document type current
+            ctx.deps.vector_store().set_document_type(ctx.claimed.document_id, result.document_type)
+        except Exception as exc:
+            log_event("classification.vector_store_type_update_failed", level="warning",
+                      document_id=ctx.claimed.document_id, error=str(exc))
     uncertain = (
         not text.strip()
         or result.document_type == UNCLASSIFIED

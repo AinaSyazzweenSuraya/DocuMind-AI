@@ -100,3 +100,18 @@ No new spike in Phase 4. No Phase 1 decision changed.
 - All rows owned by Phase 4 and all rows marked `deferred: phase 4` (7.5, 7.6, 8.3, 8.10, 8.11, 8.12, 14.3) have real test ids and status `verified`: 7.1 to 7.11, 8.1 to 8.15, 14.3 and 20.8 in total. `check_traceability.py --phase 4` exits 0.
 - Backend ids come from `pytest --collect-only -q`. Frontend ids come from `ReviewCenter.test.tsx`, `components/review/*.test.tsx` and `DocumentDetails.test.tsx` under `frontend/src`.
 - Rows whose behaviour arrives later keep `deferred: phase N`: 9.3, 9.4, 9.8, 9.10, 10.1, 10.9, 14.13 and 23.14 to phase 5; 11.1 and 11.5 to phase 6; 14.1, 14.7, 18.1 and 18.3 to phase 7; 15.1, 15.8, 16.4 to 16.6, 18.6, 20.1, 20.5 and 21.6 to phase 8.
+
+## Phase 5 outcomes (task 42.2)
+No Phase 1 decision changed. The embedding and Qdrant spikes were reused as decided.
+| Item | Outcome |
+|---|---|
+| Embedding model (OI-45, OI-19) | `all-MiniLM-L6-v2` with `CHUNK_MAX_CHARS` 500, as decided in `embedding.md`. Chunks stay within the model input length. `test_embedder.py::test_truncation_warning` covers the truncation case. |
+| Qdrant mode (D-26) | Embedded local mode works (`QDRANT_LOCAL_PATH`). Tests: `test_qdrant_vector_store.py` and `test_vector_store_contract.py[qdrant_local]`. |
+| Keyword search (OI-20) | SQLite FTS5 is used. `rank-bm25` is not a dependency. |
+| Installed packages | torch 2.15.0+cpu and sentence-transformers 6.3.0 were installed into `backend/.venv`. |
+| `VECTOR_TIMEOUT_S` | The Qdrant client does not enforce it in local mode. `HybridRetriever` waits at most that long, then answers 503 (`SEARCH_UNAVAILABLE`). The worker thread is not cancelled. Tested by `test_search_endpoint.py::test_vector_store_slower_than_timeout_is_503_without_partial_results`. |
+| `VECTOR_WARMUP` | The default is `false` in code and `true` in `.env.example` (`test_vector_warmup.py::test_disabled_by_default`). |
+## Traceability after Phase 5
+- All rows owned by Phase 5 and all rows marked `deferred: phase 5` have real test ids and status `verified`: 9.1 to 9.11, 10.1 to 10.12, 14.13, 23.12 and 23.14. `check_traceability.py --phase 5` exits 0.
+- Backend ids come from `pytest --collect-only -q`. Frontend ids come from `SearchPanel.test.tsx` and `api.test.ts`.
+- Rows whose behaviour arrives later keep `deferred: phase N`: 11.1 and 11.5 to phase 6; 14.1, 14.7, 18.1 and 18.3 to phase 7; 15.1, 15.8, 16.4 to 16.6, 18.6, 20.1, 20.5 and 21.6 to phase 8.

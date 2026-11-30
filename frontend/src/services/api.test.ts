@@ -11,6 +11,8 @@ import {
   getHealth,
   getJob,
   getReviewQueue,
+  getChunks,
+  search,
   http,
   submitReview,
   validateDocument,
@@ -288,5 +290,43 @@ describe('review and validation calls', () => {
     expect(seen[0].params).toEqual({ page: 3 })
     await getReviewQueue()
     expect(seen[1].params).toEqual({ page: 1 })
+  })
+})
+
+describe('search and chunks calls', () => {
+  beforeEach(() => {
+    seen = []
+  })
+
+  it('search posts {query, mode} to /api/search and returns results', async () => {
+    const results = [{ document_id: 'd1', page_number: 1, chunk_index: 0, chunk_text: 'hi', score: 0.9 }]
+    useAdapter(respond(200, results))
+    await expect(search({ query: 'invoice', mode: 'hybrid' })).resolves.toEqual(results)
+    expect(seen[0].method).toBe('post')
+    expect(seen[0].url).toBe('/api/search')
+    expect(JSON.parse(seen[0].data as string)).toEqual({ query: 'invoice', mode: 'hybrid' })
+  })
+
+  it('getChunks requests the document chunks path', async () => {
+    useAdapter(respond(200, []))
+    await expect(getChunks('d 1')).resolves.toEqual([])
+    expect(seen[0].method).toBe('get')
+    expect(seen[0].url).toBe('/api/documents/d%201/chunks')
+  })
+
+  it('maps 422 and 503 SEARCH_UNAVAILABLE to ApiError', async () => {
+    useAdapter(
+      respond(422, { error: { code: 'VALIDATION_ERROR', message: 'query empty', fields: { query: 'required' } } }),
+    )
+    expect(await search({ query: '', mode: 'keyword' }).catch((e) => e)).toMatchObject({
+      status: 422,
+      code: 'VALIDATION_ERROR',
+      fields: { query: 'required' },
+    })
+
+    useAdapter(respond(503, { error: { code: 'SEARCH_UNAVAILABLE', message: 'Vector store down' } }))
+    const err = await search({ query: 'x', mode: 'semantic' }).catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ status: 503, code: 'SEARCH_UNAVAILABLE', message: 'Vector store down' })
   })
 })

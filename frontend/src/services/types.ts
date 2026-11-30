@@ -158,3 +158,30 @@ export interface ReviewResponse {
 }
 
 export const REVIEW_QUEUE_PAGE_SIZE = 50
+
+export type SearchMode = 'keyword' | 'semantic' | 'hybrid'
+
+/** Body of POST /api/search. */
+export interface SearchRequest {
+  query: string
+  mode: SearchMode
+}
+
+export interface SearchResult {
+  document_id: string
+  original_filename?: string
+  page_number: number
+  chunk_index: number
+  chunk_text: string
+  score: number
+}
+
+/** One row of GET /api/documents/{id}/chunks. */
+export interface ChunkRecord {
+  id?: number
+  document_id?: string
+  page_number: number
+  chunk_index: number
+  chunk_text: string
+  [key: string]: unknown
+}

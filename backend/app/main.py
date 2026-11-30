@@ -36,8 +36,10 @@ def create_app(settings: Settings | None = None, stages: Any | None = None) -> F
 
             watchdog.shutdown(app)
             from app.bootstrap.ocr import shutdown_ocr_engine
+            from app.bootstrap.vectors import close_vector_store
 
             shutdown_ocr_engine()
+            close_vector_store()
             engine.dispose()
 
     app = FastAPI(title="DocuMind AI", lifespan=lifespan)

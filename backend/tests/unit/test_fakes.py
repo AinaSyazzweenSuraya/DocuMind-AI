@@ -78,6 +78,45 @@ def test_vector_store_upsert_search_delete_and_failure():
         s.upsert([])
 
 
+def _filter_store():
+    s = f.InMemoryVectorStore()
+    s.upsert([
+        VectorPoint("a", [1.0, 0.0], {"document_id": "d1"}),
+        VectorPoint("b", [0.8, 0.6], {"document_id": "d2"}),
+        VectorPoint("c", [0.0, 1.0], {"document_id": "d3"}),
+    ])
+    return s
+
+
+def test_vector_store_cosine_ordering_and_top_k():
+    s = _filter_store()
+    assert [h.id for h in s.search([1.0, 0.0], 3, 1.0)] == ["a", "b", "c"]
+    hits = s.search([1.0, 0.0], 2, 1.0)
+    assert [h.id for h in hits] == ["a", "b"]
+    assert hits[0].score == pytest.approx(1.0) and hits[1].score == pytest.approx(0.8)
+
+
+def test_vector_store_filters_and_exclusion():
+    s = _filter_store()
+    s.set_document_type("d2", "invoice")
+    assert [h.id for h in s.search([1.0, 0.0], 5, 1.0, document_id="d2")] == ["b"]
+    assert [h.id for h in s.search([1.0, 0.0], 5, 1.0, document_type="invoice")] == ["b"]
+    assert [h.id for h in s.search([1.0, 0.0], 5, 1.0, exclude_document_ids=["d1"])] == ["b", "c"]
+
+
+def test_vector_store_new_methods_failure_injection():
+    s = _filter_store()
+    s.fail_with = f.FakeStageError("down")
+    for call in (
+        lambda: s.search([1.0, 0.0], 1, 1.0, exclude_document_ids=["d1"]),
+        lambda: s.set_document_type("d1", "x"),
+        lambda: s.delete_document("d1"),
+    ):
+        with pytest.raises(f.FakeStageError):
+            call()
+    assert len(s.points) == 3
+
+
 def test_duplicate_lookup():
     d = f.FakeDuplicateLookup()
     k = DuplicateKey(("a", "1"))

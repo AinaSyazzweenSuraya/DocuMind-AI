@@ -1,6 +1,6 @@
 # Database
 
-Status: Phase 4. This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0006` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
+Status: Phase 5. This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0008` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
 
 ## Overview
 
@@ -9,7 +9,7 @@ Status: Phase 4. This file documents the schema as implemented by the models in 
 - Primary keys are text identifiers (`id`), except `document_chunks.id`, which is an integer `AUTOINCREMENT` key.
 - Timestamps are stored as text (the `UTCDateTime` type) and are UTC.
 - JSON columns hold JSON text. For columns declared with `none_as_null`, an absent value is SQL `NULL`, not JSON `null`.
-- Not yet present: the FTS5 table and its triggers for `document_chunks`. No migration creates them in Phase 2.
+- The FTS5 table `chunks_fts` and its triggers for `document_chunks` are created by migration `0008_chunks_fts` (see FTS5 keyword index).
 
 ## Migrations
 
@@ -21,6 +21,8 @@ Status: Phase 4. This file documents the schema as implemented by the models in 
 | `0004_ocr_results` | `ocr_results` |
 | `0005_extraction_validation` | `extraction_records`, `validation_results` |
 | `0006_review_chunks` | `review_records`, `document_chunks` |
+| `0007_job_start_stages` | Widens the `processing_jobs.start_stage` CHECK to every pipeline stage |
+| `0008_chunks_fts` | FTS5 table `chunks_fts` and the triggers `document_chunks_ai`, `document_chunks_ad`, `document_chunks_au` |
 
 ## ERD
 
@@ -67,7 +69,7 @@ Allowed values:
 - `document_type`: `invoice`, `receipt`, `contract`, `unclassified`.
 - `failed_stage`: `preprocessing`, `ocr`, `indexing`, `classification`, `extraction`, `validation`.
 - `review_reason`: `low_confidence`, `unclassified`, `empty_text`, `extraction_invalid`, `validation_failed`.
-- `index_status`: `not_indexed`, `indexed`, `failed`.
+- `index_status`: `not_indexed`, `indexed`, `failed`. See index_status below.
 
 Constraints and indexes:
 
@@ -179,6 +181,48 @@ Index: `ix_review_records_document_id`.
 | `created_at` | text (UTC) | no | |
 
 Constraints: unique `(document_id, chunk_index)`, index `ix_document_chunks_document_id`.
+
+Notes (Phase 5):
+
+- Chunks are written by the Indexer (`backend/app/services/indexing_service.py`). One transaction deletes the document's old rows and inserts the new ones, so the set is replaced atomically.
+- `chunk_index` is document-wide: it starts at 0 and grows by 1 across all pages in page order. A chunk never spans two pages. `chunk_text` is at most `CHUNK_MAX_CHARS` characters (default 500).
+- `id` is the rowid that `chunks_fts` uses, and `AUTOINCREMENT` means it is never reused.
+- A Retry at indexing keeps the stored rows and ids and does not rewrite them.
+- Re-running OCR deletes the document's chunks (and vectors) first.
+- `GET /api/documents/{id}/chunks` returns these rows ordered by `chunk_index`.
+
+### FTS5 keyword index (`chunks_fts`)
+
+Created by migration `0008_chunks_fts`. It is an external-content FTS5 virtual table:
+
+```sql
+CREATE VIRTUAL TABLE chunks_fts USING fts5(
+  chunk_text, content='document_chunks', content_rowid='id', tokenize='unicode61');
+```
+
+The text is stored once, in `document_chunks`. `chunks_fts` holds only the index and reads the text back through `document_chunks.id`. Triggers keep the two in step:
+
+| Trigger | Fires | Action |
+|---|---|---|
+| `document_chunks_ai` | After INSERT | Adds the new row to `chunks_fts`. |
+| `document_chunks_ad` | After DELETE (including a cascade from `documents`) | Sends the FTS `'delete'` command for the old row. |
+| `document_chunks_au` | After UPDATE | Deletes the old entry, then adds the new one. |
+
+The upgrade first checks that SQLite was built with FTS5 and raises a clear error if not. It ends with a `'rebuild'` so that chunks that already exist are indexed. The downgrade drops the three triggers and the table. Application code never writes to `chunks_fts` directly.
+
+Search uses `bm25(chunks_fts)` (negative, lower is better) joined to `document_chunks` on the rowid. User text is turned into quoted tokens joined with `OR` before it reaches `MATCH`, so it cannot inject FTS syntax (see `docs/architecture.md` section 8).
+
+### index_status
+
+`documents.index_status` is the state of the vector side only. The chunks and the FTS rows exist as soon as the SQLite transaction commits.
+
+| Value | Meaning | Set when |
+|---|---|---|
+| `not_indexed` | Default. No completed indexing. | Upload, and after OCR is re-run (the downstream reset). |
+| `indexed` | Chunks, FTS rows and vectors are all written. | Last step of indexing, after the vector upsert succeeded. |
+| `failed` | Embedding or the vector write failed, or the OCR text was empty. Committed chunks are kept. | The Indexer, on those failures. |
+
+Effect on search: keyword search ignores `index_status` completely. Semantic and hybrid search leave out the vectors of documents that are `failed`, and hybrid still returns their keyword hits. A failure before the SQLite commit does not change `index_status`; the previous value stays.
 
 ## Additions to the Blueprint
 

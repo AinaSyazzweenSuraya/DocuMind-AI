@@ -145,6 +145,10 @@ def test_delete_leaves_no_trace_and_no_effect_on_others(chunks, vectors, images,
             for (name,) in c.execute(text("SELECT name FROM sqlite_master WHERE type='table' AND sql LIKE '%fts5%'")):
                 n = c.execute(text(f'SELECT COUNT(*) FROM "{name}"')).scalar()
                 assert n == chunks, f"FTS table {name} holds rows other than the remaining document's chunks"
+                # An external-content COUNT(*) reads the content table; the docsize shadow table holds the
+                # rows the index itself still knows about (one per indexed chunk).
+                idx = c.execute(text(f'SELECT COUNT(*) FROM "{name}_docsize"')).scalar()
+                assert idx == chunks, f"FTS index {name} still indexes deleted chunks"
         assert _tree(data, target) == {}
         assert not (data / "processed" / target).exists()
         assert not any(p.payload["document_id"] == target for p in vs.points.values())

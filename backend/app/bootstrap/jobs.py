@@ -5,7 +5,7 @@ from typing import Any
 
 from app.services.job_runner import JobRunner
 from app.services.pipeline import make_executor
-from app.services.stages.base import NullVectorStore, StageDeps
+from app.services.stages.base import StageDeps
 
 
 def _resolve(app: Any, name: str) -> Any:
@@ -25,7 +25,9 @@ def register(app: Any, settings: Any) -> None:
         return engine
 
     def vector_store() -> Any:
-        return _resolve(app, "vector_store") or NullVectorStore()
+        from app.bootstrap.vectors import resolve_vector_store
+
+        return resolve_vector_store(app)
 
     singleton: list[Any] = []
 
@@ -76,8 +78,31 @@ def register(app: Any, settings: Any) -> None:
             validator_singleton.append(RuleBasedValidator(SqlDuplicateLookup(app.state.session_factory)))
         return validator_singleton[0]
 
+    indexer_singleton: list[Any] = []
+
+    def indexer() -> Any:
+        injected = _resolve(app, "indexer")
+        if injected is not None:
+            return injected
+        if not indexer_singleton:
+            from app.services.indexing_service import Indexer
+
+            embedder = _resolve(app, "embedder")
+            if embedder is None:
+                from app.bootstrap.embedder import get_embedder
+
+                embedder = get_embedder(settings)
+            from app.bootstrap.vectors import resolve_vector_store
+
+            store = resolve_vector_store(app)
+            indexer_singleton.append(Indexer(
+                    app.state.session_factory, embedder, store, max_chars=int(settings.CHUNK_MAX_CHARS)
+                )
+            )
+        return indexer_singleton[0]
+
     deps = StageDeps(
         ocr_engine=ocr_engine, vector_store=vector_store, classifier=classifier, extractor=extractor,
-        validator=validator,
+        validator=validator, indexer=indexer,
     )
     app.state.jobs = JobRunner(app.state.session_factory, settings, executor=make_executor(settings, deps))

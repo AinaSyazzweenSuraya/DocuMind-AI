@@ -72,6 +72,7 @@ class Settings(BaseSettings):
     STUCK_JOB_S: PositiveInt = 120
     VECTOR_TIMEOUT_S: PositiveInt = 5
     HEALTH_PROBE_TIMEOUT_S: PositiveFloat = 2.0
+    VECTOR_WARMUP: bool = False  # embed one dummy sentence and touch the collection at startup (36.4)
     SQLITE_BUSY_TIMEOUT_MS: PositiveInt = 5000
 
     # --- AI runtime ---

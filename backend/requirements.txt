@@ -15,3 +15,8 @@ pypdfium2==5.15.2
 Pillow==13.0.0
 opencv-contrib-python==4.10.0.84
 python-multipart==0.0.34
+# torch: CPU build (2.15.0+cpu) comes from the extra index below; pip prefers it for this exact version
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0
+sentence-transformers==6.3.0
+qdrant-client==1.20.0

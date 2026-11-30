@@ -78,8 +78,14 @@ def test_failing_and_hanging_probes_are_degraded_within_5s(tmp_path):
     assert elapsed < 5
 
 
+class _DownStore:
+    def health(self):
+        return False
+
+
 def test_default_app_reports_database_only(tmp_path):
     with TestClient(_app(tmp_path)) as c:
+        c.app.state.vector_store = _DownStore()  # injected probe target; the real store is covered in 36.2 tests
         r = c.get("/api/health")
     assert r.status_code == 200
     assert r.json()["status"] == "degraded"

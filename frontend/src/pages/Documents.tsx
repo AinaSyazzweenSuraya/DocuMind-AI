@@ -1,6 +1,7 @@
 import { AlertTriangle, Info } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { DocumentTable } from '../components/documents/DocumentTable'
+import { SearchPanel } from '../components/documents/SearchPanel'
 import { UploadDropzone } from '../components/documents/UploadDropzone'
 import { ErrorBanner } from '../components/ErrorBanner'
 import { LoadingSpinner } from '../components/LoadingSpinner'
@@ -135,6 +136,8 @@ export default function Documents() {
           {uploadError}
         </p>
       )}
+
+      <SearchPanel />
 
       {error && <ErrorBanner error={error} onRetry={() => void refetch()} />}
       {isLoading && !data && <LoadingSpinner label="Loading documents" />}

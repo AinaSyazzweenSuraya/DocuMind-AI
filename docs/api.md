@@ -1,6 +1,6 @@
-# DocuMind AI API (Phase 4)
+# DocuMind AI API (Phase 5)
 
-This file documents the endpoints implemented in `backend/app/api/routes_*.py`. Later phases append their endpoints (chat, search, and so on). Interactive docs are served at `http://127.0.0.1:8000/docs`, and the schema at `/openapi.json`.
+This file documents the endpoints implemented in `backend/app/api/routes_*.py`. Later phases append their endpoints (chat and so on). Interactive docs are served at `http://127.0.0.1:8000/docs`, and the schema at `/openapi.json`.
 
 Base URL in the examples: `http://127.0.0.1:8000`. Run them in PowerShell. Use `curl.exe` (not the `curl` alias) for multipart uploads and `Invoke-RestMethod` for JSON.
 
@@ -43,7 +43,7 @@ Every error response, including unhandled exceptions, has this shape:
 | `AUTH_REQUIRED` | 401 | Bearer token missing or wrong. |
 | `DELETE_PARTIAL_FAILURE` | 500 | Part of a delete failed. The document is kept; repeat the delete. |
 | `UPSTREAM_UNAVAILABLE`, `LLM_UNAVAILABLE` | 502 | Upstream or model unavailable (later phases). |
-| `SEARCH_UNAVAILABLE` | 503 | Search unavailable (later phases). |
+| `SEARCH_UNAVAILABLE` | 503 | The vector store or the embedder failed or timed out during semantic or hybrid search (`POST /api/search`). Keyword mode never returns it. |
 | `INTERNAL_ERROR` | 500 | Unexpected error. |
 
 The upload gates run in this order, before any byte is read: resources (503), then queue (429), then file validation (400, 413, 422).
@@ -216,6 +216,10 @@ Resumes a `FAILED` document at its recorded `failed_stage`. Earlier stages are n
 Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/documents/$id/retry"
 ```
 
+#### Retry at indexing
+
+When `failed_stage` is `indexing`, the retry job starts at the `indexing` stage. It does not run OCR again. The indexer reuses the chunks already stored in `document_chunks` (rows and ids are untouched). It chunks the stored OCR text only when no chunks are stored. It then embeds the chunks again, deletes the document's vectors, upserts one point per chunk and sets `index_status=indexed`. Classification, extraction and validation then run, because indexing comes before them. See `docs/architecture.md` section 8.
+
 ### Validate: `POST /api/documents/{document_id}/validate`
 
 Runs the rule-based validator synchronously and returns the stored results. No body. Checks run in this order and a failed check changes nothing:
@@ -308,6 +312,70 @@ curl.exe -o page1.png "http://127.0.0.1:8000/api/documents/$id/pages/1/image"
 curl.exe -o page1_ocr.png "http://127.0.0.1:8000/api/documents/$id/pages/1/image?variant=ocr"
 ```
 
+## Search and chunks
+
+### Search: `POST /api/search`
+
+JSON body:
+
+```json
+{ "query": "invoice number", "mode": "hybrid" }
+```
+
+- `query` (required): 1 to 1,000 characters, not blank.
+- `mode` (required): `keyword`, `semantic` or `hybrid`.
+
+200 returns a plain JSON array (no wrapper object) of at most 10 results, best first. An empty array means no match (for example, a query with no word characters in keyword mode).
+
+```json
+[ { "document_id": "…", "original_filename": "sample.pdf", "page_number": 1, "chunk_index": 0,
+    "chunk_text": "Invoice number INV-1001 …", "score": 0.873 } ]
+```
+
+`score` is in 0 to 1 and is comparable only within one response. Ties are ordered by `document_id`, then `chunk_index`. The scoring is described in `docs/architecture.md` section 8.
+
+| Status | Code | When |
+|---|---|---|
+| 200 | | Array of results, possibly empty. |
+| 422 | `VALIDATION_ERROR` | `query` missing, empty, blank or longer than 1,000 characters, or `mode` missing or not one of the three values. `error.fields` maps the field name to its message. |
+| 503 | `SEARCH_UNAVAILABLE` | Semantic or hybrid search: the embedder or the vector store failed or exceeded `VECTOR_TIMEOUT_S`. No partial results are returned. |
+
+422 body (the field key can be `query` or `mode`):
+
+```json
+{ "error": { "code": "VALIDATION_ERROR", "message": "...", "fields": { "query": "..." } } }
+```
+
+503 body:
+
+```json
+{ "error": { "code": "SEARCH_UNAVAILABLE", "message": "The vector store is unavailable." } }
+```
+
+Keyword mode reads SQLite only (`document_chunks` and `chunks_fts`). It does not use `index_status`, the vector store or the embedding model, so it keeps working when they are down or when a document's `index_status` is `failed`. Semantic and hybrid modes leave out the vectors of documents whose `index_status` is `failed`. Hybrid mode still returns the keyword hits of those documents, with a semantic score of 0.
+
+```powershell
+Invoke-RestMethod -Method Post -ContentType "application/json" -Body '{"query":"total amount","mode":"keyword"}' http://127.0.0.1:8000/api/search
+```
+
+### Chunks: `GET /api/documents/{document_id}/chunks`
+
+Returns a plain JSON array of the document's chunks in `chunk_index` order (empty when the document is not indexed). 404 `NOT_FOUND` for an unknown document.
+
+```json
+[ { "id": 12, "document_id": "…", "page_number": 1, "chunk_index": 0, "chunk_text": "…" } ]
+```
+
+`id` is the integer key of `document_chunks`. `chunk_index` is counted over the whole document, starting at 0.
+
+```powershell
+Invoke-RestMethod "http://127.0.0.1:8000/api/documents/$id/chunks"
+```
+
+### `index_status` on a document
+
+`DocumentRecord.index_status` is `not_indexed`, `indexed` or `failed`. `indexed` is set only after the vectors are written. `failed` means the OCR text was empty, or embedding or the vector write failed (the chunks stay and keyword search keeps working). Re-running OCR resets it to `not_indexed`.
+
 ## Jobs
 
 Job record (`JobRecord`):
@@ -363,7 +431,7 @@ Set in `backend/.env` (template: `backend/.env.example`). An invalid or missing 
 | `MAX_QUEUED_JOBS` | 20 | Upload gate, 429 `QUEUE_FULL`. |
 | `MAX_CONCURRENT_JOBS` | 1 | Worker pool size. |
 | `OCR_MAX_SIDE_PX` | 2600 | |
-| `CHUNK_MAX_CHARS` | 500 | |
+| `CHUNK_MAX_CHARS` | 500 | Maximum characters per chunk (`app/services/chunking.py`). |
 | `CHAT_TIMEOUT_S` | 60 | |
 | `CONFIDENCE_THRESHOLD` | 0.80 | Range 0 to 1. A classification confidence below it gives `NEEDS_REVIEW` with `low_confidence`. |
 | `REMOTE_MODE` | false | `true` requires `API_AUTH_TOKEN`. |
@@ -374,8 +442,9 @@ Set in `backend/.env` (template: `backend/.env.example`). An invalid or missing 
 | `JOB_BUDGET_S` | 600 | Per-job time budget. |
 | `STAGE_MAX_RETRIES` | 3 | |
 | `STUCK_JOB_S` | 120 | Watchdog threshold. |
-| `VECTOR_TIMEOUT_S` | 5 | |
+| `VECTOR_TIMEOUT_S` | 5 | Time the search waits for the embed and vector query (semantic and hybrid) before it answers 503. The Qdrant client itself gets this timeout only in server mode, not in embedded local mode. See `docs/architecture.md` section 8. |
 | `HEALTH_PROBE_TIMEOUT_S` | 2 | |
+| `VECTOR_WARMUP` | false in code, `true` in `backend/.env.example` | At startup a daemon thread embeds one dummy sentence and touches the Qdrant collection. It never blocks startup and never raises. |
 | `SQLITE_BUSY_TIMEOUT_MS` | 5000 | |
 | `OLLAMA_NUM_CTX` | 8192 | Context window sent to Ollama and used to size prompts (D-MODEL). |
 | `OLLAMA_KEEP_ALIVE` | 30m | |

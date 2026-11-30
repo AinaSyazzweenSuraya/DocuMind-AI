@@ -39,6 +39,14 @@
     "31.3 Write property test for the validation input selection": {
       "status": "passed",
       "lastRunTimestamp": 1796003211093
+    },
+    "38.5 Write property test for indexing": {
+      "status": "passed",
+      "lastRunTimestamp": 1796009683153
+    },
+    "38.6 Write property test for re-indexing": {
+      "status": "passed",
+      "lastRunTimestamp": 1796010056977
     }
   },
   "executionHistory": {
@@ -3870,6 +3878,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767262679
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006058855
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006959257
       }
     ],
     "36.2 Implement `QdrantVectorStore`": [
@@ -3882,6 +3900,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767262829
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006968009
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007386330
       }
     ],
     "36.3 Extend `InMemoryVectorStore` with cosine search and filtering": [
@@ -3894,6 +3922,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767262974
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006059348
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006957662
       }
     ],
     "36.4 Wire the Qdrant health probe, singleton and warm-up": [
@@ -3906,6 +3944,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767263093
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007397190
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007748571
       }
     ],
     "36.5 Add the `VectorStore` contract tests": [
@@ -3918,6 +3966,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767263206
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007397518
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007749164
       }
     ],
     "37.1 Implement the chunker": [
@@ -3930,6 +3988,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767263337
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006059860
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006957200
       }
     ],
     "37.2 Write property test for chunking": [
@@ -3942,6 +4010,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767263466
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007762370
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007930906
       }
     ],
     "37.3 Extend the `document_chunks` repository": [
@@ -3954,6 +4032,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767263644
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006060664
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006956349
       }
     ],
     "37.4 Add the FTS5 migration": [
@@ -3966,6 +4054,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767263800
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006968330
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007386550
       }
     ],
     "37.5 Implement query escaping and the FTS5 keyword retriever": [
@@ -3978,6 +4076,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767263928
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007397907
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007750250
       }
     ],
     "37.6 Write property test for keyword query escaping": [
@@ -3990,6 +4098,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767264036
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007762811
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007930346
       }
     ],
     "38.1 Implement the indexing happy path in the required order": [
@@ -4002,6 +4120,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767264166
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007398241
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007750806
       }
     ],
     "38.2 Implement indexing failure handling with failure-injection tests": [
@@ -4014,6 +4142,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767264315
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007763368
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007932006
       }
     ],
     "38.3 Implement re-index semantics": [
@@ -4026,6 +4164,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767264469
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007943159
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796008092393
       }
     ],
     "38.4 Record indexing failures on the document and job": [
@@ -4038,6 +4186,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767264609
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796008104441
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796008848465
       }
     ],
     "38.5 Write property test for indexing": [
@@ -4050,6 +4208,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767264735
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009275992
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009699337
       }
     ],
     "38.6 Write property test for re-indexing": [
@@ -4062,6 +4230,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767264869
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009875435
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796010156203
       }
     ],
     "39.1 Add the indexing stage to the pipeline plan": [
@@ -4074,6 +4252,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767265000
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796008858779
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009266482
       }
     ],
     "39.2 Implement the indexing Retry (reuse the stored chunks)": [
@@ -4086,6 +4274,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767265142
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009707464
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009857292
       }
     ],
     "39.3 Write property test for the indexing Retry": [
@@ -4098,6 +4296,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767265401
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009877343
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796010158811
       }
     ],
     "39.4 Write property test for Retry across all stages": [
@@ -4110,6 +4318,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767265650
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009874474
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796010158990
       }
     ],
     "39.5 Extend Property 50 with the indexing stage": [
@@ -4122,6 +4340,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767265777
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009707281
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009859619
       }
     ],
     "39.6 Implement `GET /api/documents/{id}/chunks`": [
@@ -4134,6 +4362,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767265927
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006969071
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007387270
       }
     ],
     "39.7 Write the full-pipeline integration tests": [
@@ -4146,6 +4384,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767266043
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009708003
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009858261
       }
     ],
     "39.8 Write the Phase 5 recovery scenario tests (design 23)": [
@@ -4158,6 +4406,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767266179
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009878175
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796010159239
       }
     ],
     "40.1 Implement the scoring functions": [
@@ -4170,6 +4428,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767266308
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007763909
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007929761
       }
     ],
     "40.2 Implement `HybridRetriever` with the index-status rules": [
@@ -4182,6 +4450,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767266462
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007943758
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796008093132
       }
     ],
     "40.3 Implement `search_service` and `POST /api/search`": [
@@ -4194,6 +4472,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767266592
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796008105003
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796008849222
       }
     ],
     "40.4 Add the explicitly required search tests": [
@@ -4206,6 +4494,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767266738
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796008858976
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009267949
       }
     ],
     "40.5 Write property test for search ranking and shape": [
@@ -4218,6 +4516,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767266907
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796008859147
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009265984
       }
     ],
     "40.6 Write property test for search input validation": [
@@ -4230,6 +4538,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767267077
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796008859400
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009268289
       }
     ],
     "40.7 Write property test for keyword independence and failed-index exclusion": [
@@ -4242,6 +4560,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767267235
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796008860098
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009266288
       }
     ],
     "41.1 Add `search` and `getChunks` to `api.ts`": [
@@ -4254,6 +4582,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767267405
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006061265
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006959631
       }
     ],
     "41.2 Implement `SearchPanel` on the Documents page": [
@@ -4266,6 +4604,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767267717
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796006969537
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007387878
       }
     ],
     "42.1 Update docs for Phase 5": [
@@ -4278,6 +4626,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767267927
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009876998
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796010159556
       }
     ],
     "42.2 Update the traceability matrix and spike results for Phase 5": [
@@ -4290,6 +4648,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767268120
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796010191093
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796010431553
       }
     ],
     "43. Checkpoint - Phase 5 complete (indexing and search)": [
@@ -4302,6 +4670,21 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767268321
+      },
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796010431968
+      },
+      {
+        "executionId": "6591b606-77d0-4794-be56-4a37e30ee8e1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796018370014
+      },
+      {
+        "executionId": "6591b606-77d0-4794-be56-4a37e30ee8e1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796019200758
       }
     ],
     "44.1 Add the chat tables, migration and repositories": [
@@ -5131,6 +5514,55 @@
         "executionId": "38375d6d-f5c9-46a0-8341-905a7d3c659e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1796003796549
+      }
+    ],
+    "41. Frontend: search": [
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007388044
+      }
+    ],
+    "36. Embeddings and the vector store": [
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007749704
+      }
+    ],
+    "37. Chunking, chunk storage and the keyword index": [
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796007931422
+      }
+    ],
+    "40. Search service": [
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796009268402
+      }
+    ],
+    "38. Indexer (SQLite first, then embeddings, then Qdrant)": [
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796010156340
+      }
+    ],
+    "39. Indexing in the pipeline, indexing Retry and the chunks endpoint": [
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796010159384
+      }
+    ],
+    "42. Phase 5 documentation and traceability": [
+      {
+        "executionId": "f768a190-693c-48df-aa5d-5d6ec7bf31f1",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1796010431756
       }
     ]
   }

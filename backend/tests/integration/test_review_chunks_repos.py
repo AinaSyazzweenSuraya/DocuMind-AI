@@ -190,3 +190,34 @@ def test_cascade_on_document_delete(test_db):
         s.commit()
         for t in TABLES:
             assert s.execute(text(f"SELECT count(*) FROM {t}")).scalar() == 0
+def test_chunks_delete_by_ids(test_db):
+    with test_db.session_factory() as s:
+        d = _doc(s)
+        rows = document_chunks_repo.bulk_insert(s, d.id, [_chunk(0), _chunk(1), _chunk(2)])
+        s.commit()
+        assert document_chunks_repo.delete_by_ids(s, []) == 0
+        assert document_chunks_repo.delete_by_ids(s, [rows[0].id, rows[2].id, 99999]) == 2
+        s.commit()
+        assert [c.chunk_index for c in document_chunks_repo.list_by_document(s, d.id)] == [1]
+def test_replace_chunks_swaps_rows(test_db):
+    with test_db.session_factory() as s:
+        d, other = _doc(s, 1), _doc(s, 2)
+        document_chunks_repo.bulk_insert(s, d.id, [_chunk(0), _chunk(1)])
+        document_chunks_repo.bulk_insert(s, other.id, [_chunk(0)])
+        s.commit()
+        document_chunks_repo.replace_chunks(s, d.id, [_chunk(0, chunk_text="new0"), _chunk(1, chunk_text="new1"),
+                                                      _chunk(2, chunk_text="new2")])
+        s.commit()
+        assert [c.chunk_text for c in document_chunks_repo.list_by_document(s, d.id)] == ["new0", "new1", "new2"]
+        assert len(document_chunks_repo.list_by_document(s, other.id)) == 1
+def test_replace_chunks_failure_keeps_previous_rows(test_db):
+    with test_db.session_factory() as s:
+        d = _doc(s)
+        document_chunks_repo.bulk_insert(s, d.id, [_chunk(0), _chunk(1)])
+        s.commit()
+        with pytest.raises(IntegrityError):
+            document_chunks_repo.replace_chunks(s, d.id, [_chunk(0, chunk_text="new"), _chunk(1, chunk_text="")])
+        # savepoint rolled back: previous rows intact even before the caller rolls back
+        assert [c.chunk_text for c in document_chunks_repo.list_by_document(s, d.id)] == ["text 0", "text 1"]
+        s.rollback()
+        assert [c.chunk_text for c in document_chunks_repo.list_by_document(s, d.id)] == ["text 0", "text 1"]
