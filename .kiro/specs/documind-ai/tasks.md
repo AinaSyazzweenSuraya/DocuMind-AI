@@ -1327,7 +1327,7 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
     - _Requirements: 20.13, 20.15, 20.16_
     - _Depends on: 50.4, 50.5, 50.6, 51.1, 51.2, 51.3, 51.4, 51.5, 52.1, 53.1, Phase gate: 49_
 
-- [-] 54. Checkpoint - Phase 7 complete (workflow agent)
+- [x] 54. Checkpoint - Phase 7 complete (workflow agent)
   - Stop and ask the user for approval. Run the full backend and frontend suites (all exit 0, zero failed, zero skipped), including the recovery scenario matrix (task 51.5) and `check_traceability.py --phase 7`.
   - Present the results and record `Checkpoint 54: APPROVED <date>` or the requested changes in `docs/decisions.md`. No Phase 8 task may start until this is recorded.
   - Ensure all tests pass, ask the user if questions arise.
