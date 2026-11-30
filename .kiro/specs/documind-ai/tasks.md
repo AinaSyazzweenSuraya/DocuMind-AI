@@ -841,7 +841,7 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
     - _Requirements: 20.13, 20.15, 20.16_
     - _Depends on: 22.4, 23.5, 24.3, 24.4, 25.3, 25.4, 25.5, 26.2, 26.3, 27.2, 28.1, Phase gate: 20_
 
-- [-] 29. Checkpoint - Phase 3 complete (classification, extraction, override)
+- [x] 29. Checkpoint - Phase 3 complete (classification, extraction, override)
   - Stop and ask the user for approval. Run the full backend and frontend suites (all exit 0, zero failed, zero skipped), including the Phase 3 recovery scenario tests (task 26.3). Run `check_traceability.py --phase 3` and confirm the Phase 3 spike results (model tag and license) are recorded.
   - Present the results and record `Checkpoint 29: APPROVED <date>` or the requested changes in `docs/decisions.md`. No Phase 4 task may start until this is recorded.
   - Ensure all tests pass, ask the user if questions arise.
