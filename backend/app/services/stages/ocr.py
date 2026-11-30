@@ -42,7 +42,8 @@ def run(ctx: StageContext, timeout_s: float) -> StageOutcome:
             ctx.executor.heartbeat(ctx.claimed, STAGE, pages_done=done, pages_total=count)
 
         result = run_ocr(
-            s, document_id=doc.id, pages=pages, engine=engine, settings=ctx.settings, store=store, on_page=on_page
+            s, document_id=doc.id, pages=pages, engine=engine, settings=ctx.settings, store=store, on_page=on_page,
+            startup_max_wait_s=max(0.0, ctx.executor.remaining(ctx.claimed)),
         )
         s.commit()
     return StageOutcome(ok=result.ok, error=result.error)

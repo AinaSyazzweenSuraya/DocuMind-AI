@@ -31,6 +31,10 @@
     "17.4 Write property test for OCR result ordering": {
       "status": "passed",
       "lastRunTimestamp": 1795935633104
+    },
+    "23.5 Write property test for classification outcomes": {
+      "status": "passed",
+      "lastRunTimestamp": 1795942979906
     }
   },
   "executionHistory": {
@@ -2591,6 +2595,11 @@
         "executionId": "22370516-87e8-44f1-9110-5c8ee53b9aed",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795936547774
+      },
+      {
+        "executionId": "c3056988-4d4c-4248-afa2-068e154e61c7",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939373711
       }
     ],
     "21.1 Implement `OllamaClient`": [
@@ -2603,6 +2612,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767252842
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939496683
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939667419
       }
     ],
     "21.2 Wire the Ollama health probe and the non-blocking warm-up": [
@@ -2615,6 +2634,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767253035
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939676689
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939829955
       }
     ],
     "22.1 Implement the prompt registry": [
@@ -2627,6 +2656,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767253250
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939496957
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939667645
       }
     ],
     "22.2 Implement the invoice schemas and shared extraction helpers": [
@@ -2639,6 +2678,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767253375
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939497396
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939668449
       }
     ],
     "22.3 Implement the receipt and contract schemas and `schema_for`": [
@@ -2651,6 +2700,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767253537
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939677657
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939832377
       }
     ],
     "22.4 Write property test for strict schema round trip": [
@@ -2663,6 +2722,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767253751
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939841197
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795940054761
       }
     ],
     "23.1 Implement `OllamaClassifier`": [
@@ -2675,6 +2744,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767253911
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939678239
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939831643
       }
     ],
     "23.2 Persist classification": [
@@ -2687,6 +2766,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767254050
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939842202
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795940055276
       }
     ],
     "23.3 Add the classification stage to the pipeline plan": [
@@ -2699,6 +2788,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767254254
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795940064527
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942614474
       }
     ],
     "23.4 Extend Retry to resume at classification": [
@@ -2711,6 +2810,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767254383
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942624445
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942996210
       }
     ],
     "23.5 Write property test for classification outcomes": [
@@ -2723,6 +2832,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767254483
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942623621
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942997248
       }
     ],
     "24.1 Implement `OllamaExtractor` with lenient parsing": [
@@ -2735,6 +2854,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767254811
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939843228
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795940053708
       }
     ],
     "24.2 Extend the extraction repository with latest and round-trip support": [
@@ -2747,6 +2876,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767254956
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939498397
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939669020
       }
     ],
     "24.3 Write property test for extraction record round trip": [
@@ -2759,6 +2898,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767255069
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795940065524
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942613441
       }
     ],
     "24.4 Write property test for lenient storage": [
@@ -2771,6 +2920,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767255200
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795940066124
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942614180
       }
     ],
     "24.5 Implement the extraction service": [
@@ -2783,6 +2942,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767255305
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795940066605
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942613135
       }
     ],
     "24.6 Add the extraction stage to the pipeline plan": [
@@ -2795,6 +2964,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767255418
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942622393
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942996057
       }
     ],
     "24.7 Extend Retry to resume at extraction": [
@@ -2807,6 +2986,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767255541
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943004233
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943255799
       }
     ],
     "25.1 Implement `POST /api/documents/{id}/extract`": [
@@ -2819,6 +3008,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767255646
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942624651
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942997079
       }
     ],
     "25.2 Implement the `document_type` override from NEEDS_REVIEW": [
@@ -2831,6 +3030,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767255740
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943005244
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943257520
       }
     ],
     "25.3 Write property test for extraction outcomes": [
@@ -2843,6 +3052,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767255883
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943005761
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943256851
       }
     ],
     "25.4 Write property test for trigger endpoints": [
@@ -2855,6 +3074,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767256150
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943006478
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943254758
       }
     ],
     "25.5 Write property test for the override rules": [
@@ -2867,6 +3096,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767256348
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943265321
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943792391
       }
     ],
     "26.1 Write the classification and extraction pipeline integration tests": [
@@ -2879,6 +3118,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767256478
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943268587
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943792196
       }
     ],
     "26.2 Write the first-milestone end-to-end test with fakes": [
@@ -2891,6 +3140,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767256694
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939843845
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795940055816
       }
     ],
     "26.3 Write the Phase 3 recovery scenario tests (design 23)": [
@@ -2903,6 +3162,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767256899
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943799159
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943973797
       }
     ],
     "27.1 Add extraction types and `extractDocument` to `api.ts`": [
@@ -2915,6 +3184,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767257090
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939498821
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939669586
       }
     ],
     "27.2 Show type, confidence and extracted fields on `DocumentDetails`": [
@@ -2927,6 +3206,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767257282
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939678825
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939833153
       }
     ],
     "28.1 Update docs for Phase 3": [
@@ -2939,6 +3228,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767257482
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943269064
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943792675
       }
     ],
     "28.2 Update the traceability matrix and spike results for Phase 3": [
@@ -2951,6 +3250,16 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767257668
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943979874
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795944141718
       }
     ],
     "29. Checkpoint - Phase 3 complete (classification, extraction, override)": [
@@ -2963,6 +3272,11 @@
         "executionId": "d3363b31-7e1e-4d8a-b3d6-baead45d0b2e",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795767257824
+      },
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795944147956
       }
     ],
     "30.1 Implement the parsing helpers": [
@@ -4457,6 +4771,62 @@
         "executionId": "22370516-87e8-44f1-9110-5c8ee53b9aed",
         "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
         "timestamp": 1795936539902
+      }
+    ],
+    "21. Ollama integration": [
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939830924
+      }
+    ],
+    "27. Frontend: classification and extraction display": [
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795939833762
+      }
+    ],
+    "22. Prompts and extraction schemas": [
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795940055024
+      }
+    ],
+    "23. Document classification": [
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795942997366
+      }
+    ],
+    "24. Structured extraction": [
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943256246
+      }
+    ],
+    "25. Extract endpoint and the document_type override": [
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943792520
+      }
+    ],
+    "26. Phase 3 integration and recovery scenario tests": [
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795943973944
+      }
+    ],
+    "28. Phase 3 documentation and traceability": [
+      {
+        "executionId": "d238b0d0-a4fd-458a-b5f5-9f1ca338879a",
+        "chatSessionId": "sess_eff4e4e3-ba13-4db2-9cfe-10dc4dc293d3",
+        "timestamp": 1795944141890
       }
     ]
   }

@@ -75,7 +75,7 @@ class Settings(BaseSettings):
     SQLITE_BUSY_TIMEOUT_MS: PositiveInt = 5000
 
     # --- AI runtime ---
-    OLLAMA_NUM_CTX: int = 4096
+    OLLAMA_NUM_CTX: int = 8192
     OLLAMA_KEEP_ALIVE: str = "30m"
     OLLAMA_THINK: bool | None = False
     OCR_ENGINE: str = "paddleocr"

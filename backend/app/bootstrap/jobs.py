@@ -27,5 +27,41 @@ def register(app: Any, settings: Any) -> None:
     def vector_store() -> Any:
         return _resolve(app, "vector_store") or NullVectorStore()
 
-    deps = StageDeps(ocr_engine=ocr_engine, vector_store=vector_store)
+    singleton: list[Any] = []
+
+    def classifier() -> Any:
+        injected = _resolve(app, "classifier")
+        if injected is not None:
+            return injected
+        if not singleton:
+            from app.bootstrap.ollama import build_ollama_client
+            from app.services.ai.classify import OllamaClassifier
+            from app.services.ai.prompts.registry import PromptRegistry
+
+            client = getattr(app.state, "ollama_client", None)
+            if client is None:
+                client = build_ollama_client(settings)
+                app.state.ollama_client = client
+            singleton.append(OllamaClassifier(client, PromptRegistry(num_ctx=settings.OLLAMA_NUM_CTX)))
+        return singleton[0]
+
+    extractor_singleton: list[Any] = []
+
+    def extractor() -> Any:
+        injected = _resolve(app, "extractor")
+        if injected is not None:
+            return injected
+        if not extractor_singleton:
+            from app.bootstrap.ollama import build_ollama_client
+            from app.services.ai.extract import OllamaExtractor
+            from app.services.ai.prompts.registry import PromptRegistry
+
+            client = getattr(app.state, "ollama_client", None)
+            if client is None:
+                client = build_ollama_client(settings)
+                app.state.ollama_client = client
+            extractor_singleton.append(OllamaExtractor(client, PromptRegistry(num_ctx=settings.OLLAMA_NUM_CTX)))
+        return extractor_singleton[0]
+
+    deps = StageDeps(ocr_engine=ocr_engine, vector_store=vector_store, classifier=classifier, extractor=extractor)
     app.state.jobs = JobRunner(app.state.session_factory, settings, executor=make_executor(settings, deps))

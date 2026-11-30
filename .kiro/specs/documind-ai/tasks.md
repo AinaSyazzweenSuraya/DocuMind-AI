@@ -676,7 +676,7 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
     - _Requirements: 20.13, 20.15, 20.16_
     - _Depends on: 11.3, 11.4, 11.5, 12.4, 13.5, 13.6, 14.4, 15.2, 15.7, 15.8, 15.9, 15.10, 15.11, 16.3, 16.11, 16.13, 16.14, 16.15, 16.19, 17.2, 17.3, 17.4, 17.6, 17.7, 17.9, 17.11, 18.3, 18.4, 18.5, 19.2, Phase gate: 10_
 
-- [-] 20. Checkpoint - Phase 2 complete (upload, preprocessing, OCR, jobs, Retry, startup sweep, settings)
+- [x] 20. Checkpoint - Phase 2 complete (upload, preprocessing, OCR, jobs, Retry, startup sweep, settings)
   - Stop and ask the user for approval. Run the full backend and frontend suites (all exit 0, zero failed, zero skipped), including the Phase 2 recovery scenario tests (task 16.19) and the settings tests (tasks 4.1, 4.6, 8.1). Run `check_traceability.py --phase 2` and confirm the Phase 2 spike results are recorded.
   - Present the results and record `Checkpoint 20: APPROVED <date>` or the requested changes in `docs/decisions.md`. No Phase 3 task may start until this is recorded.
   - Ensure all tests pass, ask the user if questions arise.
@@ -684,164 +684,164 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
 
 ### Phase 3: AI Classification and Extraction
 
-- [ ] 21. Ollama integration
-  - [~] 21.1 Implement `OllamaClient`
+- [x] 21. Ollama integration
+  - [x] 21.1 Implement `OllamaClient`
     - `services/ai/ollama_client.py` (shared singleton created in `app/bootstrap/ollama.py`; pooled httpx client; `httpx` is already a dependency). `generate_json(prompt, timeout_s)` posts to `/api/generate` with `stream:false`, `format:"json"`, `keep_alive`, `options:{num_ctx, temperature:0}` and `think` only when `OLLAMA_THINK` is not None, and returns the raw string so callers can store it. `health(timeout_s=2.0)`. Map `httpx.TimeoutException` and `httpx.RequestError` to a typed `LlmUnavailable`. Only `OLLAMA_BASE_URL` is used. Never log prompts or responses. The model tag, `num_ctx` and thinking behavior come from `docs/spikes/model-tag.md` (task 1.4).
     - Tests (httpx `MockTransport`): the request body contains `num_ctx`, `temperature 0`, `keep_alive` and `format`; `think` omitted when None; success, timeout, connection refused, health true and false. A `live` test that fails if Ollama is down.
     - _Requirements: 5.6, 6.8, 6.10, 11.5, 13.3, 18.3_
     - _Depends on: 1.4, Phase gate: 20_
-  - [~] 21.2 Wire the Ollama health probe and the non-blocking warm-up
+  - [x] 21.2 Wire the Ollama health probe and the non-blocking warm-up
     - Register the real probe with `health_service`. `app/bootstrap/warmup.py` starts a daemon thread that sends a one-token generate call (with `keep_alive`), logs and never raises, and never blocks startup or health; a failure is retried on first use.
     - Tests: health shows `ollama` available or unavailable with a fake client; a failing warm-up does not stop startup.
     - _Requirements: 13.1, 13.3, 21.2_
     - _Depends on: 21.1, Phase gate: 20_
 
-- [ ] 22. Prompts and extraction schemas
-  - [~] 22.1 Implement the prompt registry
+- [x] 22. Prompts and extraction schemas
+  - [x] 22.1 Implement the prompt registry
     - `services/ai/prompts/*.jinja2` (classify, extract_invoice, extract_receipt, extract_contract, rag_answer) and a `PromptRegistry` (add `jinja2` with a `docs/decisions.md` entry). Classification asks for `document_type` and `confidence`; extraction may ask for a `field_confidence` map; `rag_answer` numbers context from 1. Long OCR text is truncated to fit `OLLAMA_NUM_CTX` minus an output budget and the truncation is reported to the caller for `error_details` (OI-24).
     - Tests (unit): rendering per template, truncation boundary, 1-based numbering.
     - _Requirements: 5.1, 6.1, 11.1, 19.5_
     - _Depends on: Phase gate: 20_
-  - [~] 22.2 Implement the invoice schemas and shared extraction helpers
+  - [x] 22.2 Implement the invoice schemas and shared extraction helpers
     - `schemas/invoice.py`: `LenientLineItem`, `InvoiceLenient` (nullable or `str | float | int` fields, `extra="allow"`), the Strict `InvoiceSchema` and `LineItem` (design 6.3), and a shared `json_default` encoder for Decimal and date. Strict models serialize with `model_dump(mode="json")`.
     - Tests (unit): lenient accepts invalid dates, numeric strings and unknown keys; strict rejects them with field names.
     - _Requirements: 6.4, 6.5_
     - _Depends on: Phase gate: 20_
-  - [~] 22.3 Implement the receipt and contract schemas and `schema_for`
+  - [x] 22.3 Implement the receipt and contract schemas and `schema_for`
     - `schemas/receipt.py` (the Strict model requires `document_number`), `schemas/contract.py`, each with its Lenient model, and `schema_for(document_type)` and `lenient_for(document_type)` lookups.
     - Tests (unit): exactly one Strict and one Lenient model per type, the receipt Strict schema requires `document_number`, an unknown type raises.
     - _Requirements: 6.4_
     - _Depends on: 22.2, Phase gate: 20_
-  - [~] 22.4 Write property test for strict schema round trip
+  - [x] 22.4 Write property test for strict schema round trip
     - **Property 12: Strict extraction schemas round-trip through JSON**
     - **Validates: Requirements 20.6, 6.4**
     - Build the Hypothesis strategies (`invoice_strategy`, `receipt_strategy`, `contract_strategy`, `lenient_extraction_strategy`) in `tests/fixtures/strategies.py`.
     - _Depends on: 22.3, Phase gate: 20_
 
-- [ ] 23. Document classification
-  - [~] 23.1 Implement `OllamaClassifier`
+- [x] 23. Document classification
+  - [x] 23.1 Implement `OllamaClassifier`
     - In `services/ai/classify.py`: empty OCR text returns unclassified without calling the LLM; otherwise one call with a single repair re-prompt when the output is not a JSON object; a type outside {invoice, receipt, contract} becomes `unclassified`; confidence is clamped to 0.00..1.00. It returns a `ClassificationResult` only: it never sets status and applies no threshold. A response that cannot be parsed after the repair, and transport errors, are raised as technical errors for the runner's retry (Req 5.6).
     - Tests (unit with `FakeOllamaClient`): each branch, the repair path, clamping, the LLM never called for empty text, unparsable output raises a technical error.
     - _Requirements: 5.1, 5.2, 5.5, 5.6, 5.7_
     - _Depends on: 21.1, 22.1, Phase gate: 20_
-  - [~] 23.2 Persist classification
+  - [x] 23.2 Persist classification
     - Store `document_type` and `classification_confidence` on the document before extraction through `documents_repo`. A reviewer override (tasks 25.2, 32.3) sets confidence to NULL. Low confidence keeps the assigned type and confidence.
     - Tests (integration): values stored, low confidence keeps type and confidence, NULL after an override.
     - _Requirements: 5.3, 5.4_
     - _Depends on: 23.1, Phase gate: 20_
-  - [~] 23.3 Add the classification stage to the pipeline plan
+  - [x] 23.3 Add the classification stage to the pipeline plan
     - `app/services/stages/classification.py`: after OCR, classify and persist, then report the result to the runner. Uncertainty (empty text, unclassified or out-of-set type, confidence below `CONFIDENCE_THRESHOLD`) skips extraction and validation and lets `decide_escalation` finish the run: NEEDS_REVIEW with `review_reason` `empty_text`, `unclassified` or `low_confidence`, `failed_stage` and `last_error` NULL, the classification job `succeeded` and the `review_reason` written in the audit entry (Req 5.4, 5.5, 5.7, 5.9, 5.10). A technical failure after the automatic retries (Ollama unreachable, error, 60 s timeout, unparsable response) ends FAILED with `failed_stage='classification'` and `last_error`, the job `failed` and no `review_reason` (Req 5.6). No stage sets status.
     - Tests (integration with fakes): high confidence continues; low confidence, unclassified and empty text each end NEEDS_REVIEW with the right reason and no error fields; unreachable Ollama and an unparsable response after 3 retries end FAILED with `failed_stage='classification'`; the audit rows carry `review_reason` or `failed_stage`.
     - _Requirements: 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 5.10, 14.7_
     - _Depends on: 23.2, Phase gate: 20_
-  - [~] 23.4 Extend Retry to resume at classification
+  - [x] 23.4 Extend Retry to resume at classification
     - Add `classification` to `retry_service` (task 16.17): a FAILED Document with `failed_stage='classification'` reuses the stored OCR results and page images, runs classification and continues through the plan. A resumed classification that finds low confidence, an out-of-set type or empty text ends NEEDS_REVIEW with the matching `review_reason`, never FAILED (Req 23.11); a repeated technical failure ends FAILED again and Retry stays available.
     - Tests (integration with fakes): zero OCR and preprocessing calls on resume; each uncertain outcome ends NEEDS_REVIEW; success continues to extraction; a second failure keeps `failed_stage='classification'` and a third Retry is accepted.
     - _Requirements: 23.10, 23.11, 23.13, 5.6_
     - _Depends on: 23.3, Phase gate: 20_
-  - [~] 23.5 Write property test for classification outcomes
+  - [x] 23.5 Write property test for classification outcomes
     - **Property 10: Classification uncertainty is a review reason, and only a technical failure is an error**
     - **Validates: Requirements 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 5.10, 14.9**
     - _Depends on: 23.3, Phase gate: 20_
 
-- [ ] 24. Structured extraction
-  - [~] 24.1 Implement `OllamaExtractor` with lenient parsing
+- [x] 24. Structured extraction
+  - [x] 24.1 Implement `OllamaExtractor` with lenient parsing
     - In `services/ai/extract.py`: render the type's prompt, call the LLM (`EXTRACT_TIMEOUT_S`), strip a leading reasoning block, parse a JSON object leniently, allow at most one repair re-prompt, and return `ExtractionOutcome` with `raw_output`, the parsed dict (not coerced), `extraction_status` (`succeeded` only if `Strict.model_validate` passes, `invalid` if an object fails it, `failed` if no object could be parsed) and `error_details`. Transport errors propagate to the runner. No paid or remote API is called.
     - Tests (unit with fakes): strictly valid, invalid dates preserved, non-JSON output, repair success, reasoning block stripped.
     - _Requirements: 6.1, 6.5, 6.6, 6.7, 6.10_
     - _Depends on: 21.1, 22.1, 22.3, Phase gate: 20_
-  - [~] 24.2 Extend the extraction repository with latest and round-trip support
+  - [x] 24.2 Extend the extraction repository with latest and round-trip support
     - `latest(document_id)` (by `created_at`, ties by `rowid`), `create` for every attempt, `extracted_json` and `raw_output` never updated after creation, Decimal and date values survive the JSON encoder.
     - Tests (integration): several attempts return the latest; immutability.
     - _Requirements: 6.6, 8.10_
     - _Depends on: Phase gate: 20_
-  - [~] 24.3 Write property test for extraction record round trip
+  - [x] 24.3 Write property test for extraction record round trip
     - **Property 13: Extraction records round-trip through storage, lenient or strict**
     - **Validates: Requirements 20.7, 6.5, 6.6**
     - _Depends on: 22.4, 24.2, Phase gate: 20_
-  - [~] 24.4 Write property test for lenient storage
+  - [x] 24.4 Write property test for lenient storage
     - **Property 42: Lenient storage never loses model output**
     - **Validates: Requirements 6.5, 6.6, 6.7**
     - _Depends on: 22.4, 24.1, 24.2, Phase gate: 20_
-  - [~] 24.5 Implement the extraction service
+  - [x] 24.5 Implement the extraction service
     - `extraction_service.py`: the stage body. Store one `extraction_records` row per attempt; write `DATA_DIR/extracted/<document_id>.json` only when `extraction_status='succeeded'` and keep the record if only the file save fails, recording that on the job (Req 6.9); store a `failed` record with error details when the LLM is unavailable on every attempt (Req 6.8).
     - Tests (integration): each outcome, no file on invalid or failed, the record kept on a file-save failure.
     - _Requirements: 6.5, 6.6, 6.7, 6.8, 6.9_
     - _Depends on: 24.1, 24.2, Phase gate: 20_
-  - [~] 24.6 Add the extraction stage to the pipeline plan
+  - [x] 24.6 Add the extraction stage to the pipeline plan
     - `app/services/stages/extraction.py`: after classification when the type is extractable, run the extraction service body. Invalid or unparsable output ends NEEDS_REVIEW with `review_reason=extraction_invalid` through `decide_escalation`, with the error details on the job and no `failed_stage` or `last_error` (Req 6.7). An unreachable LLM or a 120 s timeout on every attempt ends FAILED with `failed_stage='extraction'` (Req 6.8). A `start_stage='extraction'` job runs extraction, validation (once task 31.5 lands) and the decision only.
     - Tests (integration with fakes): valid, invalid, non-JSON and timeout paths and the extraction-only start.
     - _Requirements: 6.1, 6.7, 6.8, 14.7_
     - _Depends on: 23.3, 24.5, Phase gate: 20_
-  - [~] 24.7 Extend Retry to resume at extraction
+  - [x] 24.7 Extend Retry to resume at extraction
     - Add `extraction` to `retry_service`: reuse everything up to classification, run extraction (a new `extraction_records` row; earlier rows are history), validation when registered, and the decision.
     - Tests (integration with fakes): zero OCR and classification calls on resume; a new extraction row; NEEDS_REVIEW or COMPLETED or a new FAILED per the fake outcome.
     - _Requirements: 23.10, 23.13, 6.8_
     - _Depends on: 23.4, 24.6, Phase gate: 20_
 
-- [ ] 25. Extract endpoint and the document_type override
-  - [~] 25.1 Implement `POST /api/documents/{id}/extract`
+- [x] 25. Extract endpoint and the document_type override
+  - [x] 25.1 Implement `POST /api/documents/{id}/extract`
     - Add the route to `routes_documents.py` with the optional-body `ExtractRequest`. Validate existence (404), eligibility (422 `DOCUMENT_NOT_ELIGIBLE` for an unclassified or non-extractable effective type, no extraction record and no job) and `can_transition(current, PROCESSING)` (409). In one transaction move the Document to PROCESSING and insert one `queued` job with `start_stage='extraction'`, then return `202 {job_id, status, job_status}` without waiting. 404, 409 and 422 create no job and no record (Req 6.2, 6.3).
     - Tests (API): 202 immediately with a slow fake, 404, 422, 409, no job created on each rejection.
     - _Requirements: 6.1, 6.2, 6.3, 4.9_
     - _Depends on: 24.5, Phase gate: 20_
-  - [~] 25.2 Implement the `document_type` override from NEEDS_REVIEW
+  - [x] 25.2 Implement the `document_type` override from NEEDS_REVIEW
     - `ExtractRequest.document_type` is `Literal["invoice","receipt","contract"] | None`. Fixed check order (design 6.2.1): 1 Document exists (404); 2 value in the set (422 identifying `document_type`); 3 an override requires status NEEDS_REVIEW (409 naming the current status); 4 effective type extractable and PROCESSING permitted (422 or 409). Checks 1 to 4 change nothing and create no job. When they pass, ONE database transaction: set `documents.document_type` to the override and `classification_confidence` to NULL; write one audit entry (Document id, previous type, new type, source `"reviewer override"`, timestamp; `reason='reviewer override'`, `details.event='document_type_override'`); move NEEDS_REVIEW to PROCESSING through `StatusTransitionService`, which clears `review_reason` and keeps the previous value in that transition's audit entry (Req 6.14); insert the `queued` job with `start_stage='extraction'`. The Extractor uses the Extraction_Schema of the override type. An extract request without an override on a NEEDS_REVIEW Document of a valid type is a normal re-extraction with the same transition.
     - Tests (API and integration): override accepted only from NEEDS_REVIEW, a 409 from each of the other five statuses naming the status, an invalid value gives 422 naming `document_type`, each rejection leaves data and jobs unchanged, the success transaction writes the override audit row plus the transition audit row and clears `review_reason`, an injected failure inside the transaction rolls everything back, the extraction uses the override type's schema.
     - _Requirements: 6.11, 6.12, 6.13, 6.14, 14.11_
     - _Depends on: 25.1, Phase gate: 20_
-  - [~] 25.3 Write property test for extraction outcomes
+  - [x] 25.3 Write property test for extraction outcomes
     - **Property 11: Extraction outcome is a deterministic function of eligibility and LLM output**
     - **Validates: Requirements 6.1, 6.2, 6.3, 6.5, 6.6, 6.7, 6.8, 6.9**
     - _Depends on: 24.6, 25.1, Phase gate: 20_
-  - [~] 25.4 Write property test for trigger endpoints
+  - [x] 25.4 Write property test for trigger endpoints
     - **Property 45: Trigger endpoints answer 202 immediately and create exactly one job**
     - **Validates: Requirements 4.8, 4.9, 6.1, 23.1, 23.8**
     - Covers `/ocr`, `/extract` and `/retry`, and completes the endpoint half of Property 41: no job is created when PROCESSING is not a permitted target.
     - _Depends on: 25.1, Phase gate: 20_
-  - [~] 25.5 Write property test for the override rules
+  - [x] 25.5 Write property test for the override rules
     - **Property 54: A document_type override on extract is accepted only from NEEDS_REVIEW and is fully recorded**
     - **Validates: Requirements 6.11, 6.12, 6.13, 6.14, 14.11**
     - Requirement 8.15 (the Review_Center control that sends the override) is covered by the Frontend tests of task 33.3.
     - _Depends on: 25.2, Phase gate: 20_
 
-- [ ] 26. Phase 3 integration and recovery scenario tests
-  - [~] 26.1 Write the classification and extraction pipeline integration tests
+- [x] 26. Phase 3 integration and recovery scenario tests
+  - [x] 26.1 Write the classification and extraction pipeline integration tests
     - Happy path through extraction; low confidence, unclassified and empty text each ending NEEDS_REVIEW; extraction schema failure; LLM timeout ending FAILED; a re-extraction on a NEEDS_REVIEW document that keeps the older extraction row.
     - _Requirements: 5.4, 5.5, 6.7, 6.8, 20.1_
     - _Depends on: 24.6, 24.7, Phase gate: 20_
-  - [~] 26.2 Write the first-milestone end-to-end test with fakes
+  - [x] 26.2 Write the first-milestone end-to-end test with fakes
     - One API integration test with fakes for the heavy stages and the real SQLite and job runner proves the Blueprint's first milestone: upload, the Document leaves PENDING by polling `GET /api/documents/{id}`, OCR results come back in page order, the page image endpoint returns a display image, the data survives an application restart (a new app on the same database file), and `GET /api/health` reports Ollama `available` with the fake client.
     - _Requirements: 4.6, 4.7, 13.1, 21.3, 20.1_
     - _Depends on: 21.2, Phase gate: 20_
-  - [~] 26.3 Write the Phase 3 recovery scenario tests (design 23)
+  - [x] 26.3 Write the Phase 3 recovery scenario tests (design 23)
     - Table-driven tests with fakes: scenario 2 classification technical failure (FAILED `failed_stage=classification`, OCR data kept) then Retry reaching COMPLETED or NEEDS_REVIEW; scenario 3a extraction technical failure (FAILED `failed_stage=extraction` with a `failed` extraction row) then Retry creating a new row; scenario 3b invalid extraction ending NEEDS_REVIEW with `extraction_invalid`, then a re-extract moving NEEDS_REVIEW to PROCESSING; scenario 9 an extract override outside NEEDS_REVIEW (409 naming the status, no change). Each case asserts the resulting status and fields and that every observed `audit_log` transition is in `TRANSITIONS` (rows with `details.event='document_type_override'` are excluded because they are not transitions).
     - _Requirements: 23.14, 23.8, 23.10, 23.11, 6.7, 6.8, 6.12_
     - _Depends on: 23.4, 24.7, 25.2, 26.1, Phase gate: 20_
 
-- [ ] 27. Frontend: classification and extraction display
-  - [~] 27.1 Add extraction types and `extractDocument` to `api.ts`
+- [x] 27. Frontend: classification and extraction display
+  - [x] 27.1 Add extraction types and `extractDocument` to `api.ts`
     - `extractDocument(id, {documentType?})` returns `JobAccepted` and sends the override only when supplied; types for extraction records (`extraction_status`, `raw_output`, `error_details`).
     - Tests (mocked fetch): the 202 body, the override in the request body, 409 and 422 mapping.
     - _Requirements: 12.2, 6.1, 6.11_
     - _Depends on: Phase gate: 20_
-  - [~] 27.2 Show type, confidence and extracted fields on `DocumentDetails`
+  - [x] 27.2 Show type, confidence and extracted fields on `DocumentDetails`
     - Display document type, classification confidence, extraction status and error, the extracted JSON as stored, the `review_reason` as information, and an "Extract" button that calls the endpoint, shows the 202 job and starts polling, with a message on 409 or 422.
     - Tests: succeeded and failed extraction rendering, button states, the 409 message, an error banner with retry, polling resumes after the trigger.
     - _Requirements: 6.1, 12.5, 12.6, 12.8, 12.11_
     - _Depends on: 27.1, Phase gate: 20_
 
-- [ ] 28. Phase 3 documentation and traceability
-  - [~] 28.1 Update docs for Phase 3
+- [x] 28. Phase 3 documentation and traceability
+  - [x] 28.1 Update docs for Phase 3
     - `docs/api.md` (extract, the override and its 409 and 422 rules, 202 shape), `docs/licenses.md` (Qwen model and Jinja2 rows), `docs/decisions.md` (OI-24 limitation: long documents may exceed the model context and are truncated, recorded in `error_details`), `docs/architecture.md` (job and status flow, review reason versus error, lenient versus strict). Add changed files to the docs test list.
     - _Requirements: 16.4, 17.3, 21.1_
     - _Depends on: 24.7, 25.2, Phase gate: 20_
-  - [~] 28.2 Update the traceability matrix and spike results for Phase 3
+  - [x] 28.2 Update the traceability matrix and spike results for Phase 3
     - Fill the Phase 3 rows of `docs/traceability.md`, run `.\.venv\Scripts\python.exe scripts\check_traceability.py --phase 3`, and update `docs/spikes/README.md` with the model tag, license and measured RAM as used by the Ollama integration.
     - _Requirements: 20.13, 20.15, 20.16_
     - _Depends on: 22.4, 23.5, 24.3, 24.4, 25.3, 25.4, 25.5, 26.2, 26.3, 27.2, 28.1, Phase gate: 20_
 
-- [~] 29. Checkpoint - Phase 3 complete (classification, extraction, override)
+- [-] 29. Checkpoint - Phase 3 complete (classification, extraction, override)
   - Stop and ask the user for approval. Run the full backend and frontend suites (all exit 0, zero failed, zero skipped), including the Phase 3 recovery scenario tests (task 26.3). Run `check_traceability.py --phase 3` and confirm the Phase 3 spike results (model tag and license) are recorded.
   - Present the results and record `Checkpoint 29: APPROVED <date>` or the requested changes in `docs/decisions.md`. No Phase 4 task may start until this is recorded.
   - Ensure all tests pass, ask the user if questions arise.

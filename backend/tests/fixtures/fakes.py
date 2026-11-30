@@ -78,15 +78,19 @@ class FakeOllamaClient:
     When the script is exhausted the last item repeats (or ``default`` if empty).
     """
 
-    def __init__(self, responses: list[Any] | None = None, *, default: str = "{}") -> None:
+    def __init__(self, responses: list[Any] | None = None, *, default: str = "{}",
+                 healthy: bool = True) -> None:
         self.responses = list(responses or [])
         self.default = default
+        self.healthy = healthy
         self.calls: list[dict[str, Any]] = []
         self._i = 0
 
-    def generate(self, prompt: str, *, model: str | None = None, timeout_s: float | None = None,
-                 **options: Any) -> str:
-        self.calls.append({"prompt": prompt, "model": model, "timeout_s": timeout_s, "options": options})
+    def health(self, timeout_s: float = 2.0) -> bool:
+        return self.healthy
+
+    def generate_json(self, prompt: str, timeout_s: float) -> str:
+        self.calls.append({"prompt": prompt, "timeout_s": timeout_s})
         if not self.responses:
             return self.default
         item = self.responses[min(self._i, len(self.responses) - 1)]
@@ -332,3 +336,15 @@ def make_pdf_bytes(pages: int = 1) -> bytes:
         out += f"{off:010d} 00000 n \n".encode()
     out += f"trailer\n<< /Size {len(objs) + 1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n".encode()
     return out
+
+def pipeline_stages(ocr: Any, classifier: Any | None = None, extractor: Any | None = None) -> Any:
+    """Stage bundle for `create_app(stages=...)` in tests that run the real pipeline.
+
+    The classifier defaults to an "unclassified" fake so no test ever reaches a real Ollama.
+    """
+    from types import SimpleNamespace
+
+    return SimpleNamespace(
+        ocr=ocr, classifier=classifier or FakeClassifier(ClassificationResult("unclassified", None)),
+        extractor=extractor or FakeExtractor(),
+    )

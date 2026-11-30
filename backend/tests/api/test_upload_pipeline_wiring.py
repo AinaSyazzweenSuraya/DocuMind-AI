@@ -16,7 +16,7 @@ from app.services import job_service
 from alembic import command as alembic_command
 from app.db.session import create_db_engine
 from tests.fixtures.db import make_alembic_config
-from tests.fixtures.fakes import FakeOcrEngine
+from tests.fixtures.fakes import FakeOcrEngine, pipeline_stages
 
 TERMINAL = {"NEEDS_REVIEW", "COMPLETED", "FAILED"}
 
@@ -53,7 +53,7 @@ def ctx(tmp_path):
             MIN_FREE_DISK_GB=0.001,
             MIN_TOTAL_RAM_GB=0.001,
         )
-        app = create_app(settings, stages=SimpleNamespace(ocr=ocr))
+        app = create_app(settings, stages=pipeline_stages(ocr))
         c = TestClient(app, raise_server_exceptions=False)
         c.__enter__()
         made.append((c, app))

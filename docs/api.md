@@ -1,4 +1,4 @@
-# DocuMind AI API (Phase 2)
+# DocuMind AI API (Phase 3)
 
 This file documents the endpoints implemented in `backend/app/api/routes_*.py`. Later phases append their endpoints (review, chat, search, and so on). Interactive docs are served at `http://127.0.0.1:8000/docs`, and the schema at `/openapi.json`.
 
@@ -39,7 +39,7 @@ Every error response, including unhandled exceptions, has this shape:
 | `QUEUE_FULL` | 429 | `MAX_QUEUED_JOBS` jobs are already queued. |
 | `INSUFFICIENT_RESOURCES` | 503 | Free disk or total RAM is below `MIN_FREE_DISK_GB` or `MIN_TOTAL_RAM_GB`. |
 | `CONFLICT` | 409 | The document status does not allow the operation. The message names the current status. |
-| `DOCUMENT_NOT_ELIGIBLE` | 422 | Document not eligible for the operation (later phases). |
+| `DOCUMENT_NOT_ELIGIBLE` | 422 | Document not eligible for the operation. `POST /extract` uses it when the effective document type is not `invoice`, `receipt` or `contract`. |
 | `AUTH_REQUIRED` | 401 | Bearer token missing or wrong. |
 | `DELETE_PARTIAL_FAILURE` | 500 | Part of a delete failed. The document is kept; repeat the delete. |
 | `UPSTREAM_UNAVAILABLE`, `LLM_UNAVAILABLE` | 502 | Upstream or model unavailable (later phases). |
@@ -61,7 +61,9 @@ Invoke-RestMethod http://127.0.0.1:8000/api/health
   "services": { "backend": "available", "database": "available", "ollama": "unavailable", "vector_store": "unavailable" } }
 ```
 
-`status` is `healthy` only when all four services are `available`. Until the Ollama and vector store probes are wired in later phases, those two report `unavailable`, so `degraded` is expected in Phase 2.
+`status` is `healthy` only when all four services are `available`. The Ollama probe (since Phase 3) calls `GET /api/tags` on `OLLAMA_BASE_URL` and reports `available` only on HTTP 200, within `HEALTH_PROBE_TIMEOUT_S`. The vector store probe is wired in a later phase and reports `unavailable` until then, so `degraded` is still expected.
+
+The example above shows Ollama as `unavailable`; with Ollama running it reads `available`.
 
 ## Documents
 
@@ -156,6 +158,50 @@ Re-runs the pipeline from preprocessing. The status moves to `PROCESSING` and on
 Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/documents/$id/ocr"
 ```
 
+### Extract: `POST /api/documents/{document_id}/extract`
+
+Runs extraction again from the stored OCR text, using a one-job pipeline that starts at the `extraction` stage. Classification and OCR are not repeated. The status moves to `PROCESSING` and one job is queued, in one transaction. The job is enqueued only after the commit.
+
+The body is optional. An empty body, `null` or `{}` means no override. To override the type, send `{"document_type": "invoice" | "receipt" | "contract"}`.
+
+Checks run in this order, and a failed check changes nothing:
+
+| Order | Status | Code | When |
+|---|---|---|---|
+| 1 | 404 | `NOT_FOUND` | Unknown document id. |
+| 2 | 422 | `VALIDATION_ERROR` | The body is not valid JSON, is not a JSON object, or `document_type` is not one of `invoice`, `receipt`, `contract` (including `unclassified`). The `fields` entry names `body` or `document_type`. |
+| 3 | 409 | `CONFLICT` | An override is given and the status is not `NEEDS_REVIEW`. An override is accepted only from `NEEDS_REVIEW`. |
+| 4 | 422 | `DOCUMENT_NOT_ELIGIBLE` | The effective type (the override, else the stored type) is not `invoice`, `receipt` or `contract`, for example an `unclassified` or not yet classified document without an override. |
+| 5 | 409 | `CONFLICT` | The status cannot move to `PROCESSING` (for example, already `PROCESSING`), or the document already has an active job. |
+| 6 | 202 | | Accepted. |
+
+On 202 with an override, the same transaction writes an audit entry (`event: document_type_override`, with `previous_type`, `new_type` and `source: reviewer override`), stores the new `document_type` and sets `classification_confidence` to `null`. Without an override the stored type is kept. Statuses that can start extraction: `NEEDS_REVIEW`, `FAILED`, `COMPLETED`, `APPROVED`. `FAILED` clears `failed_stage` and `last_error`; `NEEDS_REVIEW` clears `review_reason`.
+
+202 body (the same shape as `/ocr` and `/retry`):
+
+```json
+{ "job_id": "…", "status": "PROCESSING", "job_status": "queued" }
+```
+
+```powershell
+Invoke-RestMethod -Method Post "http://127.0.0.1:8000/api/documents/$id/extract"
+Invoke-RestMethod -Method Post -ContentType "application/json" -Body '{"document_type":"receipt"}' "http://127.0.0.1:8000/api/documents/$id/extract"
+```
+
+#### Extraction result and document status
+
+Each attempt stores one `extraction` record (`GET /api/documents/{id}` returns the latest). `extraction_status` has three values:
+
+| `extraction_status` | Meaning | Document outcome |
+|---|---|---|
+| `succeeded` | The output is a JSON object and passes the type's Strict schema. `extracted_json` is stored and also written to `DATA_DIR/extracted/<document_id>.json`. | Continues to validation. `COMPLETED`, or `NEEDS_REVIEW` with `validation_failed`. |
+| `invalid` | The output is a JSON object but fails the Strict schema. `extracted_json` keeps the lenient data. | `NEEDS_REVIEW` with `review_reason=extraction_invalid`. A result, not an error. |
+| `failed` | Two attempts (one repair re-prompt) produced no JSON object. `extracted_json` is `null`, `raw_output` is kept. | `NEEDS_REVIEW` with `review_reason=extraction_invalid`. A result, not an error. |
+
+Separately, a technical failure (Ollama unreachable, timeout, HTTP error) is retried up to `STAGE_MAX_RETRIES` times. If every attempt fails, a `failed` record with the error text is stored and the document becomes `FAILED` with `failed_stage=extraction` and `last_error` set. `POST /retry` then resumes at extraction. `NEEDS_REVIEW` never carries `failed_stage` or `last_error`; `FAILED` never carries `review_reason`.
+
+When the OCR text is longer than the model context allows, it is truncated and the note "OCR text truncated from N to M characters to fit the model context" is appended to the extraction record's `error_details` (limitation OI-24, see `docs/decisions.md`).
+
 ### Retry: `POST /api/documents/{document_id}/retry`
 
 Resumes a `FAILED` document at its recorded `failed_stage`. Earlier stages are not run again. It is not subject to the queue limit.
@@ -242,7 +288,7 @@ Set in `backend/.env` (template: `backend/.env.example`). An invalid or missing 
 | `OCR_MAX_SIDE_PX` | 2600 | |
 | `CHUNK_MAX_CHARS` | 500 | |
 | `CHAT_TIMEOUT_S` | 60 | |
-| `CONFIDENCE_THRESHOLD` | 0.80 | Range 0 to 1. |
+| `CONFIDENCE_THRESHOLD` | 0.80 | Range 0 to 1. A classification confidence below it gives `NEEDS_REVIEW` with `low_confidence`. |
 | `REMOTE_MODE` | false | `true` requires `API_AUTH_TOKEN`. |
 | `OCR_PAGE_TIMEOUT_S` | 30 | |
 | `CLASSIFY_TIMEOUT_S` | 60 | |
@@ -254,7 +300,7 @@ Set in `backend/.env` (template: `backend/.env.example`). An invalid or missing 
 | `VECTOR_TIMEOUT_S` | 5 | |
 | `HEALTH_PROBE_TIMEOUT_S` | 2 | |
 | `SQLITE_BUSY_TIMEOUT_MS` | 5000 | |
-| `OLLAMA_NUM_CTX` | 4096 | |
+| `OLLAMA_NUM_CTX` | 8192 | Context window sent to Ollama and used to size prompts (D-MODEL). |
 | `OLLAMA_KEEP_ALIVE` | 30m | |
 | `OLLAMA_THINK` | false | |
 | `OCR_ENGINE` | paddleocr | |

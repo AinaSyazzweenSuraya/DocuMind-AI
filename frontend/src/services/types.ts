@@ -78,10 +78,28 @@ export interface JobAccepted {
   job_status: 'queued'
 }
 
+/** Types a reviewer may assert when extracting (excludes 'unclassified'). */
+export type ExtractableDocumentType = 'invoice' | 'receipt' | 'contract'
+
+export type ExtractionStatus = 'succeeded' | 'invalid' | 'failed'
+
+export interface ExtractionRecord {
+  id: string
+  document_type: DocumentType | string
+  extracted_json: Record<string, unknown> | null
+  raw_output: string | null
+  extraction_model: string | null
+  extraction_status: ExtractionStatus
+  error_details: string | null
+  field_confidence: Record<string, number> | null
+  created_at: string
+}
+
 /** Document record plus sub-records; fields beyond the record are loosely typed until later tasks. */
 export interface DocumentDetail extends DocumentRecord {
   jobs?: JobStatus[]
   ocr_results?: OcrPageRecord[]
+  extraction?: ExtractionRecord | null
   [key: string]: unknown
 }
 

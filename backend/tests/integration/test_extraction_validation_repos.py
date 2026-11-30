@@ -229,3 +229,35 @@ def test_cascade_on_document_delete(test_db):
         s.commit()
         for t in TABLES:
             assert s.execute(text(f"SELECT count(*) FROM {t}")).scalar() == 0
+
+
+def test_each_attempt_is_a_new_row_and_latest_is_the_last(test_db):
+    with test_db.session_factory() as s:
+        d = _doc(s)
+        first = _ext(s, d.id, extraction_status="invalid", raw_output="not json", created_at=T0)
+        second = _ext(s, d.id, extracted_json={"n": 1}, created_at=T0 + timedelta(seconds=1))
+        third = _ext(s, d.id, extracted_json={"n": 2}, created_at=T0 + timedelta(seconds=2))
+        s.commit()
+        assert len({first.id, second.id, third.id}) == 3
+        assert extraction_records_repo.latest(s, d.id).id == third.id
+        assert len(extraction_records_repo.list_by_document(s, d.id)) == 3
+
+
+def test_output_columns_are_immutable_after_creation(test_db):
+    with test_db.session_factory() as s:
+        d = _doc(s)
+        doc_id = d.id
+        r = _ext(s, doc_id, extracted_json={"n": 1}, raw_output="raw")
+        s.commit()
+        r.extracted_json = {"n": 2}
+        with pytest.raises(ValueError, match="immutable"):
+            s.flush()
+        s.rollback()
+        r = extraction_records_repo.latest(s, doc_id)
+        r.raw_output = "changed"
+        with pytest.raises(ValueError, match="immutable"):
+            s.flush()
+        s.rollback()
+    with test_db.session_factory() as s:
+        r = extraction_records_repo.latest(s, doc_id)
+        assert (r.extracted_json, r.raw_output) == ({"n": 1}, "raw")

@@ -5,10 +5,10 @@ the 3.x ``predict`` API, ``enable_mkldnn=False``, the mobile models, and
 ``PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK=True`` set before ``paddleocr`` is imported.
 ``paddleocr`` is imported lazily, so the application starts without it.
 
-Per-call timeouts use ``run_with_timeout``. With ``isolate_process`` (the default setting) each
-call runs in a spawned subprocess that builds the pipeline itself (the pipeline is not
-picklable) and is terminated at the timeout. Without it the pipeline is built once in this
-process and the engine lock is held until the native call returns, even after a timeout.
+With ``isolate_process`` (the default setting) pages run in ONE persistent worker process
+(``PersistentOcrWorker``) that builds the pipeline once; a page timeout kills the worker and the next
+page respawns it. Without it the pipeline is built once in this process, the per-call timeout is a
+thread timeout and the engine lock is held until the native call returns, even after a timeout.
 """
 
 from __future__ import annotations
@@ -19,12 +19,14 @@ import os
 import threading
 import time
 from dataclasses import dataclass
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from app.core.offline import PADDLE_SOURCE_CHECK_VALUE, PADDLE_SOURCE_CHECK_VAR
 from app.services.ai.ocr import OcrPageResult
 from app.services.ocr_timeout import OcrTimeoutError, OcrWorkerError, run_with_timeout
+from app.services.ocr_worker import PersistentOcrWorker
 
 logger = logging.getLogger(__name__)
 
@@ -122,9 +124,10 @@ def _predict(pipeline, image_path: str) -> ParsedOcr:
     return parse_paddle_result(result, (time.perf_counter() - start) * 1000)
 
 
-def _isolated_ocr(image_path: str, lang: str, det_model: str, rec_model: str | None) -> ParsedOcr:
-    """Runs inside the spawned worker; module level so spawn can import it."""
-    return _predict(_build_pipeline(lang, det_model, rec_model), image_path)
+def _make_worker_ocr(lang: str, det_model: str, rec_model: str | None):
+    """Worker ``init_fn``: runs once inside the worker process; module level so spawn can import it."""
+    pipeline = _build_pipeline(lang, det_model, rec_model)
+    return lambda image_path: _predict(pipeline, image_path)
 
 
 class PaddleOcrEngine:
@@ -143,6 +146,8 @@ class PaddleOcrEngine:
         self.rec_model = rec_model if rec_model is not None else (DEFAULT_EN_REC_MODEL if lang == "en" else None)
         self._lock = threading.Lock()
         self._pipeline = None
+        self._worker: PersistentOcrWorker | None = None
+        self._worker_lock = threading.Lock()
 
     def _isolated(self) -> bool:
         if self.isolate_process is not None:
@@ -159,13 +164,46 @@ class PaddleOcrEngine:
                 self._pipeline = _build_pipeline(self.lang, self.det_model, self.rec_model)
             return _predict(self._pipeline, image_path)
 
+    def _get_worker(self) -> PersistentOcrWorker:
+        with self._worker_lock:
+            if self._worker is None:
+                init_fn = functools.partial(_make_worker_ocr, self.lang, self.det_model, self.rec_model)
+                self._worker = PersistentOcrWorker(init_fn)
+            return self._worker
+
+    def prepare(
+        self,
+        heartbeat: Callable[[], None] | None = None,
+        interval_s: float = 30.0,
+        max_wait_s: float | None = None,
+    ) -> None:
+        """Start the worker (model load) before the per-page timers begin. Never raises.
+
+        ``heartbeat`` is called at least every ``interval_s`` seconds while waiting, and ``max_wait_s``
+        (remaining job budget) caps the wait. A startup failure is reported by the first ``extract_text``
+        call as a failed page.
+        """
+        if not self._isolated():
+            return
+        try:
+            self._get_worker().ensure_started(heartbeat=heartbeat, interval_s=interval_s, max_wait_s=max_wait_s)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("OCR worker startup failed: %s", exc)
+
+    def diagnostics(self) -> dict:
+        """Worker pid, engine initialisations and pages served (process mode); {} otherwise."""
+        return self._worker.diagnostics() if self._worker is not None else {}
+
+    def shutdown(self) -> None:
+        """Terminate the persistent worker, if any."""
+        if self._worker is not None:
+            self._worker.shutdown()
+
     def run(self, image_path: Path, timeout_s: float) -> ParsedOcr:
         """OCR one image and return the parsed result. Raises on timeout or engine error."""
         path = str(image_path)
         if self._isolated():
-            fn = functools.partial(_isolated_ocr, path, self.lang, self.det_model, self.rec_model)
-            with self._lock:
-                return run_with_timeout(fn, timeout_s, isolate_process=True)
+            return self._get_worker().run(path, timeout_s)
         return run_with_timeout(functools.partial(self._in_process_call, path), timeout_s, isolate_process=False)
 
     def extract_text(self, image_path: Path, page_number: int, timeout_s: float) -> OcrPageResult:

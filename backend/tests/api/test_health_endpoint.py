@@ -16,7 +16,7 @@ def _app(tmp_path, **extra):
         Settings(
             _env_file=None,
             DATABASE_URL="sqlite:///:memory:",
-            OLLAMA_BASE_URL="http://localhost:11434",
+            OLLAMA_BASE_URL="http://127.0.0.1:9",
             OLLAMA_MODEL="m",
             EMBEDDING_MODEL="e",
             CORS_ALLOWED_ORIGINS="http://localhost:5173",

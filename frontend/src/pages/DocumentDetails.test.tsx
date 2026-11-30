@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import DocumentDetails from './DocumentDetails'
-import { fetchPageImage, getDocument, listDocumentJobs, retryDocument, triggerOcr } from '../services/api'
+import { extractDocument, fetchPageImage, getDocument, listDocumentJobs, retryDocument, triggerOcr } from '../services/api'
 import { ApiError, type DocumentDetail } from '../services/types'
 
 vi.mock('../services/api', () => ({
@@ -10,6 +10,7 @@ vi.mock('../services/api', () => ({
   listDocumentJobs: vi.fn(),
   retryDocument: vi.fn(),
   triggerOcr: vi.fn(),
+  extractDocument: vi.fn(),
   fetchPageImage: vi.fn(),
 }))
 
@@ -161,4 +162,86 @@ describe('DocumentDetails', () => {
       vi.useRealTimers()
     }
   })
-})
+
+  it('shows type, confidence and succeeded extraction as stored (partial values, no error)', async () => {
+    vi.mocked(getDocument).mockResolvedValue(
+      doc({
+        document_type: 'invoice',
+        classification_confidence: 0.92,
+        extraction: {
+          id: 'e1',
+          document_type: 'invoice',
+          extracted_json: { total: '12.5', vendor: null },
+          raw_output: null,
+          extraction_model: 'm',
+          extraction_status: 'succeeded',
+          error_details: null,
+          field_confidence: { total: 0.8 },
+        } as never,
+      }),
+    )
+    renderPage()
+    expect(await screen.findByTestId('document-type')).toHaveTextContent('invoice')
+    expect(screen.getByTestId('classification-confidence')).toHaveTextContent('92%')
+    expect(screen.getByTestId('extraction-status')).toHaveTextContent('succeeded')
+    expect(screen.getByTestId('extracted-json')).toHaveTextContent('"total": "12.5"')
+    expect(screen.getByTestId('extracted-json')).toHaveTextContent('"vendor": null')
+    expect(screen.queryByTestId('raw-output')).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows invalid extraction with collapsible raw output and failed extraction error', async () => {
+    const ext = {
+      id: 'e1',
+      document_type: 'invoice',
+      extracted_json: null,
+      raw_output: 'not json',
+      extraction_model: 'm',
+      extraction_status: 'invalid',
+      error_details: 'bad schema',
+      field_confidence: null,
+    }
+    vi.mocked(getDocument).mockResolvedValue(doc({ extraction: ext as never }))
+    renderPage()
+    expect(await screen.findByTestId('extraction-status')).toHaveTextContent('invalid')
+    expect(screen.getByTestId('extraction-error')).toHaveTextContent('bad schema')
+    const raw = screen.getByTestId('raw-output')
+    expect(raw.tagName).toBe('DETAILS')
+    expect(raw).not.toHaveAttribute('open')
+    expect(raw).toHaveTextContent('not json')
+    cleanup()
+    vi.mocked(getDocument).mockResolvedValue(
+      doc({ extraction: { ...ext, extraction_status: 'failed', raw_output: null, error_details: 'LLM down' } as never }),
+    )
+    renderPage()
+    await waitFor(() => expect(screen.getByTestId('extraction-status')).toHaveTextContent('failed'))
+    expect(screen.getByTestId('extraction-error')).toHaveTextContent('LLM down')
+    expect(screen.queryByTestId('raw-output')).toBeNull()
+  })
+
+  it('Extract calls extractDocument, resumes polling, disables while PROCESSING, shows 409/422 message', async () => {
+    vi.mocked(getDocument).mockResolvedValue(doc({}))
+    vi.mocked(extractDocument).mockResolvedValueOnce({ job_id: 'j4', status: 'PROCESSING', job_status: 'queued' })
+    renderPage()
+    fireEvent.click(await screen.findByRole('button', { name: 'Extract' }))
+    await waitFor(() => expect(extractDocument).toHaveBeenCalledWith('d1'))
+    await waitFor(() => expect(getDocument).toHaveBeenCalledTimes(2))
+    vi.mocked(extractDocument).mockRejectedValueOnce(new ApiError('CONFLICT', 'Wrong status', 409))
+    fireEvent.click(screen.getByRole('button', { name: 'Extract' }))
+    expect(await screen.findByTestId('action-error')).toHaveTextContent('Wrong status')
+  })
+
+  it('disables Extract while the document is PROCESSING', async () => {
+    vi.mocked(getDocument).mockResolvedValue(doc({ status: 'PROCESSING' }))
+    renderPage()
+    expect(await screen.findByRole('button', { name: 'Extract' })).toBeDisabled()
+  })
+
+  it('shows an error banner with retry when loading fails', async () => {
+    vi.mocked(getDocument).mockRejectedValueOnce(new ApiError('NETWORK_ERROR', 'Could not reach the server.', 0))
+    vi.mocked(getDocument).mockResolvedValue(doc({}))
+    renderPage()
+    expect(await screen.findByRole('alert')).toHaveTextContent('Could not reach')
+    fireEvent.click(screen.getByRole('button', { name: /retry/i }))
+    await screen.findByTestId('document-status')
+  })})

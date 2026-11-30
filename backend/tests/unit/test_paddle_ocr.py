@@ -114,9 +114,20 @@ def test_engine_runner_errors_map_to_failed(monkeypatch, error):
     def raise_error(*a, **k):
         raise error
 
-    monkeypatch.setattr(paddle_ocr, "run_with_timeout", raise_error)
+    monkeypatch.setattr(engine, "run", raise_error)
     page = engine.extract_text(Path("x.png"), 4, 5)
     assert page.status == "failed" and page.error_details
+
+
+def test_prepare_never_raises_and_is_noop_in_process_mode(monkeypatch):
+    PaddleOcrEngine(isolate_process=False).prepare()
+    engine = PaddleOcrEngine(isolate_process=True)
+
+    def boom():
+        raise OcrWorkerError("no model")
+
+    monkeypatch.setattr(engine, "_get_worker", lambda: type("W", (), {"ensure_started": staticmethod(boom)})())
+    engine.prepare()
 
 
 def test_app_imports_without_paddleocr_loaded():

@@ -89,7 +89,9 @@ Date: 2026-11-27 (user decisions unless noted).
 | D-PHASE2-DEPS | Installed into `backend\.venv` (Python 3.11.9) in task 14.2 and pinned in `backend/requirements.txt`: paddlepaddle 3.3.1, paddleocr 3.7.0 (paddlex 3.7.2), pypdfium2 5.15.2, Pillow 13.0.0, opencv-contrib-python 4.10.0.84. `pip check` clean. torch and sentence-transformers wait for Phase 5. `OCR_ISOLATE_PROCESS` default changed to `true` per D-PADDLE (`app/config.py`, `.env.example`). | Approved |
 | D-PDF-ERR | `classify_pdfium_error` rule: `err_code` 4 means encrypted, anything else means corrupt (`docs/spikes/pypdfium2-encrypted-pdf.md`). | Approved |
 | D-FAULTHANDLER | pypdfium2 prints a harmless access-violation trace at import when pytest's faulthandler plugin is active, which makes the default `pytest -q` noisy and can give a non-zero exit in PowerShell. `backend/pytest.ini` therefore has `addopts = -p no:faulthandler -m "not live"`. Only the pytest plugin is disabled, the application is unchanged. | Approved |
+| OI-24 | Known limitation (Phase 3): a document whose OCR text exceeds the model context can lose its tail. `PromptRegistry` (`app/services/ai/prompts/registry.py`) keeps the first `(OLLAMA_NUM_CTX - 1024 output tokens) x 3` characters minus the template size and drops the rest. Extraction records the cut in `extraction_records.error_details` ("OCR text truncated from N to M characters to fit the model context"), and the stage copies a non-success detail to the job's `error_details`. Truncation alone does not change `extraction_status` or the document status. No chunked or map-reduce extraction is planned for the first release. | Approved |
 
+| D-OCR-WORKER | With `OCR_ISOLATE_PROCESS=true` the OCR engine runs in ONE persistent spawned worker (`app/services/ocr_worker.py`, per `docs/spikes/paddleocr.md`). The model loads once inside the worker, bounded by the module constant `STARTUP_TIMEOUT_S = 180` (not a setting, not counted against `OCR_PAGE_TIMEOUT_S`). A page timeout or a crash kills the worker and the next request respawns it. Requests are serialized by a lock. The worker is terminated in the lifespan shutdown. Startup vs watchdog: `STARTUP_TIMEOUT_S` (180 s) is longer than `STUCK_JOB_S` (120 s), so `run_ocr` calls `engine.prepare(heartbeat, interval_s, max_wait_s)`; the worker waits in slices of `min(30, STUCK_JOB_S/4)` s and calls the stage heartbeat (`StageExecutor.heartbeat`) between slices, so `heartbeat_at` stays fresh and `JobWatchdog` does not fail a slow but valid startup. The startup wait is also capped by the remaining job budget (`deadline_at`); if the budget is spent the startup fails cleanly (pages fail with a worker error). A warning is logged if `STARTUP_TIMEOUT_S` exceeds `JOB_BUDGET_S`. The page timeout (`OCR_PAGE_TIMEOUT_S`) is unchanged and does not include startup. | Approved |
 ## 3. Deliberate Blueprint departures
 
 1. **pypdfium2 instead of PyMuPDF** (D-PDFIUM): avoids an AGPL or commercial dependency.
@@ -120,7 +122,7 @@ Versions are pinned in the lock or requirements file when the dependency is firs
 | React Testing Library | 16.3.3 | Frontend component tests |
 | jsdom | 29.1.1 | DOM environment for Vitest |
 | psutil | 7.2.2 | Total RAM and free disk checks for the upload resource gate (D-RESOURCE-GATE) |
-| jinja2 | pinned at install | Prompt templates for classification, extraction and chat |
+| jinja2 | 3.1.6 (BSD-3-Clause) | Prompt templates for classification, extraction and chat |
 | wrangler | none (documentation-only, never installed) | Cloudflare Worker and Pages instructions in docs only (D-worker, D-CLOUDFLARE) |
 | axios | 1.21.1 (MIT) | HTTP client, used only inside `frontend/src/services/api.ts` (D-AXIOS) |
 
@@ -135,3 +137,6 @@ Checkpoint 10: APPROVED 2026-11-29
 Phase 1 (Foundation and UI) approved by the user.
 Checkpoint 20: APPROVED 2026-11-29
 Phase 2 (OCR, PDF and image processing) approved by the user.
+Checkpoint 29: APPROVED 2026-11-30
+
+Phase 3 (classification, structured extraction, override, persistent OCR worker) approved by the user. Verification: backend 944 passed, 0 failed, 0 skipped, 5 live tests deselected (27 min 13 s); live tests passed; Phase 3 traceability check passed; the verification run modified no project files. Observations: 166 deprecation warnings; a job-watchdog OperationalError logged during test teardown was not investigated and did not fail any test (non-blocking).

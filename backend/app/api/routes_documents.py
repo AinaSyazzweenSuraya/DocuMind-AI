@@ -1,18 +1,23 @@
 """POST /api/documents/upload (task 15.6, design 14.3/14.4). Auth is applied by the registry."""
 from __future__ import annotations
 
+import json
+from typing import Literal
+
 from fastapi import APIRouter, Depends, File, Request, UploadFile
+from pydantic import BaseModel, ValidationError as PydanticValidationError
+from sqlalchemy import update
 from fastapi.responses import FileResponse, JSONResponse, Response
 from sqlalchemy.orm import Session
 
 from app.config import Settings
 from app.dependencies import get_db, get_settings
-from app.core.errors import ConflictError, NotFoundError, ValidationAppError
+from app.core.errors import ConflictError, DocumentNotEligibleError, NotFoundError, ValidationAppError
 from app.repositories.documents_repo import PathEscapeError
 from app.services.preprocessing.page_store import PageImageStore
 from app.models.document import Document
 from app.repositories import (
-    documents_repo, extraction_records_repo, ocr_results_repo, review_records_repo, validation_results_repo,
+    audit_log_repo, documents_repo, extraction_records_repo, ocr_results_repo, review_records_repo, validation_results_repo,
 )
 from app.schemas.documents import (
     DocumentDetail, DocumentRecord, ExtractionOut, JobAccepted, JobRecord, ReviewOut, ValidationOut,
@@ -138,6 +143,86 @@ def retry_document(document_id: str, request: Request, db: Session = Depends(get
     """Resume a FAILED document at its failed stage (design 3.5.1). Not subject to the upload queue gate."""
     try:
         job = retry_service.start_retry(db, document_id)
+        job_id = job.id
+        db.commit()
+    except BaseException:
+        db.rollback()
+        raise
+    request.app.state.jobs.enqueue(job_id)  # only after the commit
+    return JobAccepted(job_id=job_id, status="PROCESSING", job_status="queued")
+
+
+EXTRACTABLE_TYPES = ("invoice", "receipt", "contract")
+
+
+class ExtractRequest(BaseModel):
+    document_type: Literal["invoice", "receipt", "contract"] | None = None
+
+
+async def _parse_extract_body(request: Request) -> str | None:
+    """Optional body. An empty body means no override; anything invalid is a 422 naming ``document_type``."""
+    raw = await request.body()
+    if not raw.strip():
+        return None
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        raise ValidationAppError(fields={"body": "must be valid JSON"}) from None
+    if payload is None:
+        return None
+    if not isinstance(payload, dict):
+        raise ValidationAppError(fields={"body": "must be a JSON object"})
+    try:
+        return ExtractRequest.model_validate(payload).document_type
+    except PydanticValidationError:
+        raise ValidationAppError(
+            fields={"document_type": "must be one of invoice, receipt, contract"}
+        ) from None
+
+
+@router.post("/documents/{document_id}/extract", status_code=202)
+async def extract_document(document_id: str, request: Request, db: Session = Depends(get_db)) -> JobAccepted:
+    """Start extraction (design 6.2.1). Check order: 404, value 422, override needs NEEDS_REVIEW 409,
+    effective type 422 / PROCESSING permitted 409. Checks change nothing; the success path is one transaction."""
+    doc = db.get(Document, document_id)
+    if doc is None:
+        raise NotFoundError("The requested resource was not found.")
+    override = await _parse_extract_body(request)
+    db.refresh(doc)
+    status = doc.status
+    if override is not None and status != Status.NEEDS_REVIEW.value:
+        raise ConflictError(
+            f"Cannot override the document type: the document status is {status}, not NEEDS_REVIEW."
+        )
+    effective = override or doc.document_type
+    if effective not in EXTRACTABLE_TYPES:
+        raise DocumentNotEligibleError(
+            "The document has no extractable type (invoice, receipt or contract); it cannot be extracted."
+        )
+    if not can_transition(status, Status.PROCESSING):
+        raise ConflictError(
+            f"Cannot start extraction: the document status is {status}, which cannot move to PROCESSING."
+        )
+    try:
+        if override is not None:
+            previous = doc.document_type
+            audit_log_repo.add(
+                db, document_id,
+                previous_state=status, new_state=status, actor="api", reason="reviewer override",
+                details={
+                    "event": "document_type_override", "previous_type": previous,
+                    "new_type": override, "source": "reviewer override",
+                },
+            )
+            db.execute(
+                update(Document).where(Document.id == document_id)
+                .values(document_type=override, classification_confidence=None)
+                .execution_options(synchronize_session=False)
+            )
+        StatusTransitionService().transition(
+            db, document_id, Status.PROCESSING, actor="api", reason="extract"
+        )
+        job = job_service.create_and_enqueue(db, document_id, "extraction")
         job_id = job.id
         db.commit()
     except BaseException:

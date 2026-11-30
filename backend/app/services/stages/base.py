@@ -38,6 +38,8 @@ class StageDeps:
 
     ocr_engine: Callable[[], Any]
     vector_store: Callable[[], Any] = lambda: NullVectorStore()
+    classifier: Callable[[], Any] | None = None  # returns a Classifier; None means not configured
+    extractor: Callable[[], Any] | None = None  # returns an Extractor; None means not configured
 
 
 @dataclass

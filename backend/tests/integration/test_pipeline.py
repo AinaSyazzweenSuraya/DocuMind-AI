@@ -15,13 +15,15 @@ from app.services.job_runner import JobRunner
 from app.services.pipeline import make_executor
 from app.services.stages.base import StageDeps, registered_stages
 from app.services.status_service import Status, StatusTransitionService
-from tests.fixtures.fakes import FakeOcrEngine, make_pdf_bytes
+from app.services.ai.classify import ClassificationResult
+from tests.fixtures.fakes import FakeClassifier, FakeOcrEngine, make_pdf_bytes
 
 
 def _settings(tmp_path):
     return SimpleNamespace(
         DATA_DIR=tmp_path, OCR_MAX_SIDE_PX=2600, OCR_ENGINE="paddleocr", OCR_PAGE_TIMEOUT_S=30,
         MAX_CONCURRENT_JOBS=1, JOB_BUDGET_S=600, STAGE_MAX_RETRIES=0, CONFIDENCE_THRESHOLD=0.7,
+        OLLAMA_MODEL="test-model", EXTRACT_TIMEOUT_S=120,
     )
 
 
@@ -40,7 +42,8 @@ def _upload(db, tmp_path, data: bytes, pages: int | None = 2):
 
 def _run(db, tmp_path, job_id, engine):
     settings = _settings(tmp_path)
-    deps = StageDeps(ocr_engine=lambda: engine)
+    fake = FakeClassifier(ClassificationResult("unclassified", None))
+    deps = StageDeps(ocr_engine=lambda: engine, classifier=lambda: fake)
     runner = JobRunner(db.session_factory, settings, executor=make_executor(settings, deps, sleep=lambda s: None))
     try:
         runner.enqueue(job_id).result(30)
@@ -68,7 +71,7 @@ def test_upload_runs_to_needs_review_unclassified(test_db, tmp_path):
     assert (d.status, d.review_reason, d.escalated) == ("NEEDS_REVIEW", "unclassified", 1)
     assert d.failed_stage is None and d.last_error is None
     assert j.status == "succeeded" and j.stage_progress["ocr"]["status"] == "succeeded"
-    assert j.stage_progress["classification"]["status"] == "skipped"
+    assert j.stage_progress["classification"]["status"] == "succeeded"
     assert [(r.page_number, r.status) for r in rows] == [(1, "completed"), (2, "completed")]
     assert len(eng.calls) == 2
 

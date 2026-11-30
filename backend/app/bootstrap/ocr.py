@@ -36,3 +36,12 @@ def reset_ocr_engine() -> None:
     global _engine
     with _lock:
         _engine = None
+
+
+def shutdown_ocr_engine() -> None:
+    """Terminate the OCR worker process, if an engine was built (app shutdown)."""
+    with _lock:
+        engine = _engine
+    shutdown = getattr(engine, "shutdown", None)
+    if shutdown is not None:
+        shutdown()

@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   API_TOKEN_KEY,
   deleteDocument,
+  extractDocument,
   fetchBlob,
   fetchPageImage,
   getDashboardStats,
@@ -193,5 +194,38 @@ describe('document, job and stats calls', () => {
     expect(seen[1].url).toBe('/api/documents/d1/pages/2/image?variant=ocr')
     expect(seen[0].headers.get('Authorization')).toBe('Bearer tok')
     expect(seen[0].responseType).toBe('blob')
+  })
+})
+
+describe('extractDocument', () => {
+  const ACCEPTED = { job_id: 'j2', status: 'PROCESSING', job_status: 'queued' }
+
+  it('returns the 202 body and sends no body without an override', async () => {
+    useAdapter(respond(202, ACCEPTED))
+    await expect(extractDocument('d1')).resolves.toEqual(ACCEPTED)
+    expect(seen[0].method).toBe('post')
+    expect(seen[0].url).toBe('/api/documents/d1/extract')
+    expect(seen[0].data).toBeUndefined()
+  })
+
+  it('sends document_type in the request body when supplied', async () => {
+    useAdapter(respond(202, ACCEPTED))
+    await extractDocument('d1', { documentType: 'receipt' })
+    expect(JSON.parse(seen[0].data as string)).toEqual({ document_type: 'receipt' })
+  })
+
+  it('maps 409 and 422 to ApiError', async () => {
+    useAdapter(respond(409, { error: { code: 'CONFLICT', message: 'Status is COMPLETED' } }))
+    expect(await extractDocument('d1', { documentType: 'invoice' }).catch((e) => e)).toMatchObject({
+      code: 'CONFLICT',
+      status: 409,
+      message: 'Status is COMPLETED',
+    })
+
+    useAdapter(respond(422, { error: { code: 'DOCUMENT_NOT_ELIGIBLE', message: 'Not extractable' } }))
+    expect(await extractDocument('d1').catch((e) => e)).toMatchObject({
+      code: 'DOCUMENT_NOT_ELIGIBLE',
+      status: 422,
+    })
   })
 })

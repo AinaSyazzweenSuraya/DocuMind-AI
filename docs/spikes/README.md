@@ -78,3 +78,14 @@ Phase 1 spike decisions were applied as follows. No Phase 1 decision changed.
 | 2 | `-p no:faulthandler` in `pytest.ini` | D-FAULTHANDLER | Approve |
 | 3 | Phase 2 rows deferred to later phases | See the list above | Approve |
 | 4 | D-26b Docker Desktop eligibility and `docker-smoke.md` | Still open, only needed when Docker is used (task 56.6) | Pending |
+
+## Phase 3 outcomes (task 28.2)
+The Ollama integration uses the model from `model-tag.md`: `OLLAMA_MODEL=qwen3:4b-instruct` (Qwen3-4B-Instruct-2507, Q4_K_M, about 2.5 GB, Apache-2.0, CPU only). No Phase 1 decision changed.
+| Item | Outcome |
+|---|---|
+| Live Ollama run (`qwen3:4b-instruct`) | The synthetic invoice was classified as `invoice` with confidence 1.0. Extraction succeeded after fixing a mismatch between the field names in the prompt and the strict schema. The prompt field lists are now rendered from the strict schemas (`test_prompt_registry.py::test_extract_fields_match_strict_schema`). |
+| `OLLAMA_NUM_CTX` | The default is now 8192 per D-MODEL. |
+| Observation: possible hallucination | The model returned currency `"USD"`, which is not in the document text. Strict validation does not catch this, because `"USD"` is a valid value. Phase 4 validation and review handle it. |
+## Traceability after Phase 3
+- All rows owned by Phase 3 and all rows marked `deferred: phase 3` (5.3, 5.4, 5.5, 5.7, 5.9, 6.3, 6.5, 6.6, 6.7, 6.10, 6.13, 14.4) have real test ids. `check_traceability.py --phase 3` exits 0.
+- Rows owned by Phase 3 whose behaviour arrives later are deferred: 8.10 to phase 4 (review), 11.1 and 11.5 to phase 6 (chat), 14.7 to phase 7 (workflow agent).

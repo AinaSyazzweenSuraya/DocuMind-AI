@@ -7,10 +7,22 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, event, inspect, select, text
 from sqlalchemy.orm import Session
 
 from app.models.extraction_record import ExtractionRecord
+
+
+_IMMUTABLE = ("extracted_json", "raw_output")
+
+
+@event.listens_for(ExtractionRecord, "before_update")
+def _reject_output_update(mapper, connection, target) -> None:  # noqa: ANN001
+    """The stored model output is history: refuse any change to it after creation."""
+    state = inspect(target)
+    for name in _IMMUTABLE:
+        if state.attrs[name].history.has_changes():
+            raise ValueError(f"extraction_records.{name} is immutable after creation")
 
 
 def create(

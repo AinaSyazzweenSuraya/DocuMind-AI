@@ -16,7 +16,7 @@ from app.db.session import create_db_engine
 from app.main import create_app
 from app.models.document import Document
 from tests.fixtures.db import make_alembic_config
-from tests.fixtures.fakes import FakeOcrEngine
+from tests.fixtures.fakes import FakeOcrEngine, pipeline_stages
 
 pytestmark = pytest.mark.property
 
@@ -68,7 +68,7 @@ def env(tmp_path_factory):
         MIN_TOTAL_RAM_GB=0.001,
     )
     ocr = GatedOcr()
-    app = create_app(settings, stages=SimpleNamespace(ocr=ocr))
+    app = create_app(settings, stages=pipeline_stages(ocr))
     client = TestClient(app, raise_server_exceptions=False)
     client.__enter__()
     yield client, app, ocr

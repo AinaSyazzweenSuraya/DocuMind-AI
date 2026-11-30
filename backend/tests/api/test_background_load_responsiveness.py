@@ -13,7 +13,7 @@ from app.db.session import create_db_engine
 from app.main import create_app
 from app.models.document import Document
 from tests.fixtures.db import make_alembic_config
-from tests.fixtures.fakes import FakeOcrEngine
+from tests.fixtures.fakes import FakeOcrEngine, FakeOllamaClient, pipeline_stages
 
 TERMINAL = {"NEEDS_REVIEW", "COMPLETED", "FAILED"}
 HEALTH_P95_S = 1.0
@@ -56,7 +56,8 @@ def client(tmp_path):
         MIN_TOTAL_RAM_GB=0.001,
     )
     ocr = FakeOcrEngine(default_text="hello", delays={1: 1.5, 2: 1.5, 3: 1.5})
-    app = create_app(settings, stages=SimpleNamespace(ocr=ocr))
+    app = create_app(settings, stages=pipeline_stages(ocr))
+    app.state.ollama_client = FakeOllamaClient()  # health probe never reaches a real Ollama
     c = TestClient(app, raise_server_exceptions=False)
     c.__enter__()
     yield c, app

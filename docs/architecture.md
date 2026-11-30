@@ -139,6 +139,69 @@ The 6 GB disk figure is a sum of the component figures below (venvs plus models,
 | LLM cold load | about 11 s first call | `model-tag.md` |
 | Embedding | about 200 ms per 500 to 1,000 character chunk; model load about 5 s | `embedding.md` |
 
+## 6. Phase 3: classification and extraction
+
+### Components
+
+| Part | File | Role |
+|---|---|---|
+| Ollama client | `backend/app/services/ai/ollama_client.py` | One pooled `httpx.Client` to `OLLAMA_BASE_URL`. `generate_json` calls `/api/generate` with `format: json`, `temperature 0`, `num_ctx` from `OLLAMA_NUM_CTX` (8192), `keep_alive` and `think`. Timeouts, transport errors, non-2xx answers and malformed bodies raise `LlmUnavailable`. Prompts and replies are not logged. |
+| Health probe | `OllamaClient.health` | `GET /api/tags`, true only on HTTP 200 within `HEALTH_PROBE_TIMEOUT_S`. Feeds the `ollama` entry of `GET /api/health`. |
+| Warm-up | `backend/app/bootstrap/warmup.py` | At startup a daemon thread checks health, then sends a one-token generate call (120 s timeout) so the model is loaded. It never blocks startup and never raises. If it fails, the first real call loads the model. |
+| Prompts | `backend/app/services/ai/prompts/` | Jinja2 templates `classify`, `extract_invoice`, `extract_receipt`, `extract_contract` (and `rag_answer`), rendered by `PromptRegistry`. Over-long OCR text is truncated to fit `num_ctx` minus a 1,024-token output budget (OI-24). |
+| Classifier | `backend/app/services/ai/classify.py` | `OllamaClassifier` returns `(document_type, confidence)`. Confidence is clamped to 0.00 to 1.00. Empty text or a type outside invoice, receipt, contract gives `unclassified` with no confidence. An unparsable reply after one repair re-prompt raises `LlmUnavailable`. |
+| Extractor | `backend/app/services/ai/extract.py` | `OllamaExtractor` parses the reply leniently (drops a `<think>` block and code fences, takes the first JSON object), re-prompts once if none is found, then validates. |
+| Schemas | `backend/app/schemas/{invoice,receipt,contract,extraction}.py` | Per type: a Lenient model (all optional, unknown keys kept, nothing coerced) and a Strict model (`InvoiceSchema` and so on). `schema_for` and `lenient_for` look them up by type. |
+| Extraction service | `backend/app/services/extraction_service.py` | Stores one `extraction_records` row per attempt. Writes `DATA_DIR/extracted/<document_id>.json` atomically, only for `succeeded`. A failed file save keeps the record and is noted on the job. `record_unavailable` stores the `failed` record after the last failed attempt. |
+| Stages | `backend/app/services/stages/classification.py`, `extraction.py` | Stage bodies run by the job executor. They never set the document status. |
+| Route | `POST /api/documents/{id}/extract` | See `docs/api.md`. 202, 404, 409, 422. Optional `document_type` override, accepted only from `NEEDS_REVIEW`. |
+
+### Job and status flow
+
+```mermaid
+flowchart TD
+    A["classification stage\nOllamaClassifier"] -->|"LlmUnavailable after retries"| F1["FAILED\nfailed_stage = classification"]
+    A -->|"empty text, unclassified,\nor confidence < 0.80"| E["skip remaining stages\n(escalates_early)"]
+    A -->|"classified, confidence >= 0.80"| B["extraction stage\nOllamaExtractor"]
+    B -->|"LlmUnavailable after retries\n(failed record stored)"| F2["FAILED\nfailed_stage = extraction"]
+    B -->|"succeeded"| V["validation stage"]
+    B -->|"invalid or failed"| D
+    V --> D["decide_escalation"]
+    E --> D
+    D -->|"no reason"| C["COMPLETED"]
+    D -->|"one review_reason"| N["NEEDS_REVIEW"]
+```
+
+`decide_escalation(state, CONFIDENCE_THRESHOLD)` is the only place that chooses between COMPLETED and NEEDS_REVIEW. The first matching row wins:
+
+| Order | Condition | `review_reason` |
+|---|---|---|
+| 1 | OCR text is empty | `empty_text` |
+| 2 | Type is missing or `unclassified` | `unclassified` |
+| 3 | `classification_confidence` is below `CONFIDENCE_THRESHOLD` (0.80) | `low_confidence` |
+| 4 | Latest extraction status is missing, `invalid` or `failed` | `extraction_invalid` |
+| 5 | A validation rule failed | `validation_failed` |
+
+### Review reason versus error
+
+| | NEEDS_REVIEW (review reason) | FAILED (error) |
+|---|---|---|
+| Cause | The model answered, but the answer is uncertain or unusable: empty text, unclassified, low confidence, invalid or unparsable extraction. | The work could not be done: Ollama unreachable, timeout, HTTP error, or a stage error, after `STAGE_MAX_RETRIES` retries. |
+| Fields set | `review_reason`, `escalated=true`. `failed_stage` and `last_error` stay empty. | `failed_stage` (`classification` or `extraction` here) and `last_error`. `review_reason` stays empty. |
+| Extraction record | `invalid` or `failed` status with `raw_output` and `error_details`. | A `failed` record holding the error text (extraction only). |
+| Way forward | Review, or `POST /extract` (with an optional type override). | `POST /retry` resumes at `failed_stage`. |
+
+So the extraction status `failed` on its own (no JSON after the repair re-prompt) is a review reason, while an unreachable model is the error `FAILED` with `failed_stage=extraction`. The two share the record status `failed`; the document status tells them apart.
+
+### Lenient versus strict
+
+- Lenient: what the model returned. All fields optional, unknown keys kept, no type coercion. Stored in `extraction_records.extracted_json` and the extracted file so a reviewer can see and fix it (D-LENIENT).
+- Strict: the typed schema (`InvoiceSchema`, `ReceiptSchema`, `ContractSchema`) with required fields, `Decimal` amounts and `date` dates. The extractor checks the model output against it only to choose `succeeded` or `invalid`. It is also the gate for review approval (`NEEDS_REVIEW` to `APPROVED` needs strict-valid data).
+
+### Time limits and truncation
+
+Each classification call uses `CLASSIFY_TIMEOUT_S` (60) and each extraction call `EXTRACT_TIMEOUT_S` (120), both inside `JOB_BUDGET_S`. Long text is truncated before the call. The cut is recorded in `error_details` (OI-24, `docs/decisions.md`).
+
 ## Transition_Table
 
 Document status changes only through `StatusTransitionService` (`backend/app/services/status_service.py`). A test (`tests/unit/test_transition_docs.py`) compares the table below with the `TRANSITIONS` constant. A self-transition is never permitted.

@@ -5,6 +5,7 @@ import {
   type DashboardStats,
   type DocumentDetail,
   type DocumentRecord,
+  type ExtractableDocumentType,
   type HealthStatus,
   type JobAccepted,
   type JobStatus,
@@ -166,6 +167,25 @@ export function triggerOcr(id: string, options: RequestOptions = {}): Promise<Jo
 
 export function retryDocument(id: string, options: RequestOptions = {}): Promise<JobAccepted> {
   return apiRequest<JobAccepted>({ method: 'POST', url: docUrl(id, '/retry') }, options)
+}
+
+/**
+ * Starts extraction (202). The override is sent only when supplied and is valid only from NEEDS_REVIEW;
+ * 409 (wrong status) and 422 (invalid type / not eligible) surface as ApiError.
+ */
+export function extractDocument(
+  id: string,
+  opts: { documentType?: ExtractableDocumentType } = {},
+  options: RequestOptions = {},
+): Promise<JobAccepted> {
+  return apiRequest<JobAccepted>(
+    {
+      method: 'POST',
+      url: docUrl(id, '/extract'),
+      ...(opts.documentType ? { data: { document_type: opts.documentType } } : {}),
+    },
+    options,
+  )
 }
 
 export function getJob(jobId: string, options: RequestOptions = {}): Promise<JobStatus> {

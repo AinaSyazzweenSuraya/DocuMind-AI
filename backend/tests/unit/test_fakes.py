@@ -44,11 +44,12 @@ def test_ocr_scripted_failure_timeout_and_delay(tmp_path):
 
 def test_ollama_scripts_and_records_calls():
     c = f.FakeOllamaClient([{"a": 1}, RuntimeError("down"), "last"])
-    assert json.loads(c.generate("p1", model="m")) == {"a": 1}
+    assert json.loads(c.generate_json("p1", 5.0)) == {"a": 1}
     with pytest.raises(RuntimeError):
-        c.generate("p2")
-    assert c.generate("p3") == "last"
-    assert c.generate("p4") == "last"
+        c.generate_json("p2", 5.0)
+    assert c.generate_json("p3", 5.0) == "last"
+    assert c.generate_json("p4", 5.0) == "last"
+    assert c.health() is True and f.FakeOllamaClient(healthy=False).health() is False
     assert [x["prompt"] for x in c.calls] == ["p1", "p2", "p3", "p4"]
 
 

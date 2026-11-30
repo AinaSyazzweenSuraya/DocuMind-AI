@@ -1,6 +1,6 @@
 # Database
 
-Status: Phase 2 (initial). This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0006` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
+Status: Phase 3. This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0006` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
 
 ## Overview
 
@@ -114,6 +114,19 @@ One row per extraction attempt. Rows are never updated.
 
 Index: `ix_extraction_records_document_id_created_at` on `(document_id, created_at)`.
 
+Phase 3 writes (`backend/app/services/extraction_service.py`):
+
+| `extraction_status` | `extracted_json` | `raw_output` | `error_details` | Document result |
+|---|---|---|---|---|
+| `succeeded` | Lenient JSON that also passes the Strict schema | Model reply | NULL, or the truncation note (OI-24) | Continues to validation. |
+| `invalid` | Lenient JSON that fails the Strict schema | Model reply | Strict problems, plus the truncation note if any | `NEEDS_REVIEW`, `review_reason=extraction_invalid`. |
+| `failed`, unparsable | NULL | Last model reply | "The model output is not a JSON object" | `NEEDS_REVIEW`, `review_reason=extraction_invalid`. |
+| `failed`, model unavailable on every attempt | NULL | NULL | The error text (at most 2,000 characters) | `FAILED`, `failed_stage='extraction'`, `last_error` set. |
+
+`document_type` on the record is the type used for that attempt. `extraction_model` is `OLLAMA_MODEL`. `DATA_DIR/extracted/<document_id>.json` exists only for `succeeded`. A retry or `POST /extract` adds a new row; `GET /api/documents/{id}` returns the latest by `created_at`. `field_confidence` is not written in Phase 3.
+
+`documents.classification_confidence` is set by the classification stage (rounded to two decimals) and is NULL for `unclassified` documents and after a reviewer type override. `NEEDS_REVIEW` with `low_confidence` means it is below 0.80 (`CONFIDENCE_THRESHOLD`).
+
 ### validation_results
 
 Holds the latest validation run only: a run replaces the document's rows in one savepoint.
@@ -168,7 +181,7 @@ Constraints: unique `(document_id, chunk_index)`, index `ix_document_chunks_docu
 | `id` | text | no | Primary key |
 | `document_id` | text | no | FK, cascade |
 | `job_type` | text | no | Default and only value `pipeline` |
-| `start_stage` | text | no | `preprocessing` or `extraction` |
+| `start_stage` | text | no | `preprocessing` or `extraction` (`POST /extract` starts at `extraction`) |
 | `current_stage` | text | yes | |
 | `status` | text | no | Default `queued`; `queued`, `running`, `succeeded`, `failed` |
 | `stage_progress` | JSON | no | Default `{}` |

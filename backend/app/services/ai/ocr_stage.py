@@ -8,6 +8,7 @@ Callers own commit/rollback of ``session``.
 """
 from __future__ import annotations
 
+import inspect
 import logging
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
@@ -18,6 +19,7 @@ from sqlalchemy.orm import Session
 from app.repositories import ocr_results_repo
 from app.services.ai.ocr import OcrEngine, OcrPageResult
 from app.services.ocr_timeout import OcrTimeoutError, run_with_timeout
+from app.services.ocr_worker import STARTUP_TIMEOUT_S
 from app.services.preprocessing.page_store import PageImageStore
 
 logger = logging.getLogger(__name__)
@@ -48,6 +50,20 @@ class OcrStageResult:
         return f"{ALL_PAGES_FAILED}: {first}" if first else ALL_PAGES_FAILED
 
 
+def heartbeat_interval_s(settings: Any) -> float:
+    """Startup heartbeat period: min(30, STUCK_JOB_S / 4) seconds."""
+    return min(30.0, float(getattr(settings, "STUCK_JOB_S", 120)) / 4)
+
+
+def _check_startup_budget(settings: Any) -> None:
+    budget = getattr(settings, "JOB_BUDGET_S", None)
+    if budget is not None and STARTUP_TIMEOUT_S > float(budget):
+        logger.warning(
+            "OCR STARTUP_TIMEOUT_S (%s s) exceeds JOB_BUDGET_S (%s s); startup is capped by the remaining budget",
+            STARTUP_TIMEOUT_S, budget,
+        )
+
+
 def _call_engine(engine: OcrEngine, image_path, page: int, timeout_s: float, grace_s: float) -> OcrPageResult:
     # Thread mode: the engine object and its callable are not picklable. Process isolation,
     # when enabled, is handled inside the engine (PaddleOcrEngine).
@@ -66,17 +82,33 @@ def run_ocr(
     store: PageImageStore | None = None,
     on_page: Callable[[int, int], None] | None = None,
     grace_s: float = 2.0,
+    startup_max_wait_s: float | None = None,
 ) -> OcrStageResult:
     """OCR every page in ``pages`` (1-based) and upsert one row each. Never raises for a page failure.
 
-    ``on_page(done, total)`` is called after every page (heartbeat hook). ``grace_s`` is the slack
-    between the engine's own timeout and the runner's outer timeout.
+    ``on_page(done, total)`` is called after every page (heartbeat hook) and, as ``on_page(0, total)``,
+    during engine startup. ``grace_s`` is the slack between the engine's own timeout and the runner's
+    outer timeout. ``startup_max_wait_s`` caps the engine startup wait (remaining job budget).
     """
     page_list = sorted(set(pages))
     store = store or PageImageStore(settings.DATA_DIR)
     timeout_s = float(settings.OCR_PAGE_TIMEOUT_S)
     engine_name = str(getattr(settings, "OCR_ENGINE", "paddleocr"))
     result = OcrStageResult(pages_total=len(page_list))
+
+    # Engines with a persistent worker load their model here, outside the per-page timers.
+    prepare = getattr(engine, "prepare", None)
+    if page_list and callable(prepare):
+        _check_startup_budget(settings)
+        kwargs: dict[str, Any] = {}
+        params = inspect.signature(prepare).parameters
+        if "heartbeat" in params and on_page is not None:
+            # Startup (model load) can outlast STUCK_JOB_S: keep the job heartbeat fresh while waiting.
+            kwargs["heartbeat"] = lambda: on_page(0, len(page_list))
+            kwargs["interval_s"] = heartbeat_interval_s(settings)
+        if "max_wait_s" in params and startup_max_wait_s is not None:
+            kwargs["max_wait_s"] = startup_max_wait_s
+        prepare(**kwargs)
 
     for done, page in enumerate(page_list, start=1):
         try:

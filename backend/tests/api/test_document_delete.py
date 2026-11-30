@@ -25,7 +25,9 @@ class RecordingVectors:
 
 def _build(ctx, vectors):  # noqa: F811
     c, factory = ctx(FakeOcrEngine(default_text="hi"))
-    c.app.state.stages = SimpleNamespace(ocr=c.app.state.stages.ocr, vector_store=vectors)
+    c.app.state.stages = SimpleNamespace(
+        ocr=c.app.state.stages.ocr, classifier=c.app.state.stages.classifier, vector_store=vectors
+    )
     doc_id = _uploaded(c, factory)
     data = Path(c.app.state.settings.DATA_DIR)
     (data / "extracted").mkdir(exist_ok=True)
