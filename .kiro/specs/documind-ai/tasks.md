@@ -1436,7 +1436,7 @@ This plan implements DocuMind AI in the 8 roadmap phases of requirements.md (Req
     - _Requirements: 20.13, 20.1, 20.16_
     - _Depends on: 55.1, 56.3, 56.5, 56.7, 57.1, 58.2, 59.5, Phase gate: 54_
 
-- [-] 61. Final checkpoint - Phase 8 complete (full suite and release readiness)
+- [x] 61. Final checkpoint - Phase 8 complete (full suite and release readiness)
   - Stop and ask the user for approval. Run the full backend and frontend suites and `npm run build` (all exit 0, zero failed, zero skipped). Run the explicit live tests once with Ollama, Qdrant and the models available (`cd backend; .\.venv\Scripts\python.exe -m pytest -m live`, which includes the Docker smoke wrapper) and the smoke script, and confirm `docs/spikes/docker-smoke.md` holds the results. Confirm `check_traceability.py --phase 8` passes and every `docs/licenses.md` row is accepted.
   - Present the results and record `Checkpoint 61: APPROVED <date>` or the requested changes in `docs/decisions.md`.
   - Ensure all tests pass, ask the user if questions arise.
