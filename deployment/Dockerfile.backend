@@ -1,0 +1,51 @@
+# DocuMind AI backend image (design 17.1; Req 15.1, 18.8).
+#
+# Build context: the `backend/` directory, as in deployment/docker-compose.yml:
+#   build: { context: ../backend, dockerfile: ../deployment/Dockerfile.backend }
+# Manual build from the repository root:
+#   docker build -f deployment/Dockerfile.backend -t documind-backend backend
+#
+# Python 3.11 matches the version verified in docs/spikes/combined-env.md (3.11.9).
+# Uvicorn runs ONE worker: the job runner and the locks live in this process.
+# The app never migrates silently (design 8.5). Run the explicit step once:
+#   docker compose run --rm backend alembic upgrade head
+# Models are not baked in. Download them once into the model cache volume (design 17.1);
+# runtime is then offline (the app applies HF_HUB_OFFLINE etc. itself, Req 18.8).
+FROM python:3.11-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PIP_NO_CACHE_DIR=1 \
+    PIP_DISABLE_PIP_VERSION_CHECK=1
+
+# libgomp1: OpenMP runtime needed by Paddle (and torch CPU).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# requirements.txt carries --extra-index-url for the CPU torch wheel, so no CUDA build is pulled.
+COPY requirements.txt ./
+# paddlex pins the non-headless opencv-contrib-python 4.10.0.84. Swap it for the headless
+# build of the same version so the image needs no libgl1 / libglib2.0-0 (docs/spikes/combined-env.md).
+RUN pip install -r requirements.txt \
+    && pip uninstall -y opencv-contrib-python opencv-python opencv-python-headless opencv-contrib-python-headless \
+    && pip install --no-deps opencv-contrib-python-headless==4.10.0.84
+
+# Non-root user; data and model cache directories are writable by it (mount volumes over them).
+RUN useradd --create-home --uid 10001 --shell /usr/sbin/nologin documind \
+    && mkdir -p /app/data /home/documind/.cache \
+    && chown -R documind:documind /app /home/documind
+
+COPY --chown=documind:documind . .
+
+USER documind
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4).status == 200 else 1)"]
+
+# Bind 0.0.0.0 inside the container; Compose publishes it on 127.0.0.1 only (Req 15.8).
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

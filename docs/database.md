@@ -1,6 +1,6 @@
 # Database
 
-Status: Phase 7. This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0009` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
+Status: final (Phase 8). Verified against a database built by `alembic upgrade head`. This file documents the schema as implemented by the models in `backend/app/models/` and Alembic migrations `0001` to `0009` in `backend/app/db/migrations/versions/`. Design intent is in design.md section 8.
 
 ## Overview
 
@@ -177,7 +177,7 @@ Index: `ix_review_records_document_id`.
 
 | Column | Type | Null | Notes |
 |---|---|---|---|
-| `id` | integer | no | Primary key, `AUTOINCREMENT` (stable rowid for the future FTS5 table) |
+| `id` | integer | no | Primary key, `AUTOINCREMENT` (stable rowid for `chunks_fts`) |
 | `document_id` | text | no | FK, cascade |
 | `page_number` | integer | no | `>= 1` |
 | `chunk_text` | text | no | Length at least 1; `CHUNK_MAX_CHARS` is enforced by the chunker, not the schema |
@@ -278,7 +278,7 @@ Deleting a document removes its `chat_citations` rows through the cascade. The m
 | `id` | text | no | Primary key |
 | `document_id` | text | no | FK, cascade |
 | `job_type` | text | no | Default and only value `pipeline` |
-| `start_stage` | text | no | `preprocessing` or `extraction` (`POST /extract` starts at `extraction`) |
+| `start_stage` | text | no | Any pipeline stage (`preprocessing`, `ocr`, `indexing`, `classification`, `extraction`, `validation`; widened by `0007`). Upload and `POST /ocr` start at `preprocessing`, `POST /extract` at `extraction`, `POST /retry` at the document's `failed_stage`. The API exposes `error_details` as `error`. |
 | `current_stage` | text | yes | |
 | `status` | text | no | Default `queued`; `queued`, `running`, `succeeded`, `failed` |
 | `stage_progress` | JSON | no | Default `{}` |

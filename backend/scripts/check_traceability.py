@@ -32,7 +32,8 @@ FRONTEND_SRC = ROOT / "frontend" / "src"
 
 def collect_backend_ids() -> set[str]:
     proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "--collect-only", "-q"],
+        # pytest.ini deselects `live` tests; override -m so live test ids can be listed too.
+        [sys.executable, "-m", "pytest", "--collect-only", "-q", "-m", "live or not live"],
         cwd=BACKEND,
         capture_output=True,
         text=True,

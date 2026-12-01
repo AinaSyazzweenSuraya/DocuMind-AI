@@ -1,0 +1,31 @@
+# Keep secrets, virtualenvs, data, caches and tests out of the build context and image
+# (Req 18.5, 18.6; D-LAYOUT-DOCKERIGNORE).
+.git
+.gitignore
+.venv*
+.env
+.env.*
+!.env.example
+
+data/
+*.db
+*.db-*
+*.sqlite*
+qdrant*/
+
+.hypothesis/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+__pycache__/
+*.pyc
+*.pyo
+*.log
+
+.cache/
+models/
+htmlcov/
+.coverage
+
+# Tests are not needed at runtime.
+tests/

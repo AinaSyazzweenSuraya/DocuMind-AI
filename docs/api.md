@@ -1,6 +1,6 @@
-# DocuMind AI API (Phase 7)
+# DocuMind AI API (final, Phase 8)
 
-This file documents the endpoints implemented in `backend/app/api/routes_*.py`. Later phases append their endpoints. Interactive docs are served at `http://127.0.0.1:8000/docs`, and the schema at `/openapi.json`.
+This file documents all 19 endpoints implemented in `backend/app/api/routes_*.py` (checked against the routes registered by the app). Interactive docs are served at `http://127.0.0.1:8000/docs`, and the schema at `/openapi.json`.
 
 Base URL in the examples: `http://127.0.0.1:8000`. Run them in PowerShell. Use `curl.exe` (not the `curl` alias) for multipart uploads and `Invoke-RestMethod` for JSON.
 
@@ -61,9 +61,9 @@ Invoke-RestMethod http://127.0.0.1:8000/api/health
   "services": { "backend": "available", "database": "available", "ollama": "unavailable", "vector_store": "unavailable" } }
 ```
 
-`status` is `healthy` only when all four services are `available`. The Ollama probe (since Phase 3) calls `GET /api/tags` on `OLLAMA_BASE_URL` and reports `available` only on HTTP 200, within `HEALTH_PROBE_TIMEOUT_S`. The vector store probe is wired in a later phase and reports `unavailable` until then, so `degraded` is still expected.
+`status` is `healthy` only when all four services are `available`. The Ollama probe (since Phase 3) calls `GET /api/tags` on `OLLAMA_BASE_URL` and reports `available` only on HTTP 200, within `HEALTH_PROBE_TIMEOUT_S`. The vector store probe calls the shared vector store's `health()` (embedded Qdrant or the server at `QDRANT_URL`) and reports `available` when it answers within the timeout.
 
-The example above shows Ollama as `unavailable`; with Ollama running it reads `available`.
+The example above shows Ollama and the vector store as `unavailable`; with both running, `status` is `healthy`.
 
 ## Documents
 
@@ -446,9 +446,9 @@ Job record (`JobRecord`):
   "attempt": 1, "error": null, "created_at": "…", "started_at": "…", "heartbeat_at": "…", "deadline_at": "…", "finished_at": null }
 ```
 
-`job_status` values: `queued`, `running`, and the terminal states. `job_id` equals `id`. `error` is set when the job failed. Stages: `preprocessing`, `ocr`, `indexing`, `classification`, `extraction`, `validation`.
+`status` values: `queued`, `running`, `succeeded`, `failed`. `job_id` equals `id`. `error` is set when the job failed. Stages: `preprocessing`, `ocr`, `indexing`, `classification`, `extraction`, `validation`.
 
-- `GET /api/documents/{document_id}/jobs`: array of job records for the document. 404 for an unknown document.
+- `GET /api/documents/{document_id}/jobs`: array of job records for the document, newest first. 404 `NOT_FOUND` for an unknown document.
 - `GET /api/jobs/{job_id}`: one job record. 404 `NOT_FOUND` for an unknown job.
 
 ```powershell
@@ -482,7 +482,7 @@ Set in `backend/.env` (template: `backend/.env.example`). An invalid or missing 
 |---|---|---|
 | `DATABASE_URL`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `EMBEDDING_MODEL`, `CORS_ALLOWED_ORIGINS` | none | Required. CORS origins must be explicit; `*` is rejected. |
 | `DATA_DIR` | `./data` | Uploads, processed pages, extracted JSON. |
-| `QDRANT_URL` / `QDRANT_LOCAL_PATH` | unset | Set exactly one. |
+| `QDRANT_URL` / `QDRANT_LOCAL_PATH` | unset | Set exactly one, or startup fails. `QDRANT_LOCAL_PATH` is the native default (embedded); `QDRANT_URL` is used by the Compose stack. Empty strings count as unset. |
 | `QDRANT_COLLECTION` | `documind_chunks` | |
 | `MAX_UPLOAD_MB` | 25 | Larger uploads give 413. |
 | `MAX_PDF_PAGES` | 100 | |
@@ -494,14 +494,14 @@ Set in `backend/.env` (template: `backend/.env.example`). An invalid or missing 
 | `CHUNK_MAX_CHARS` | 500 | Maximum characters per chunk (`app/services/chunking.py`). |
 | `CHAT_TIMEOUT_S` | 60 | Time `POST /api/chat` gives the model to answer; on expiry the response is 502 `LLM_UNAVAILABLE`. The frontend setting `VITE_CHAT_TIMEOUT_MS` should be larger (default `CHAT_TIMEOUT_S` + 10 s). |
 | `CONFIDENCE_THRESHOLD` | 0.80 | Range 0 to 1. A classification confidence below it gives `NEEDS_REVIEW` with `low_confidence`. |
-| `REMOTE_MODE` | false | `true` requires `API_AUTH_TOKEN`. |
-| `OCR_PAGE_TIMEOUT_S` | 30 | |
-| `CLASSIFY_TIMEOUT_S` | 60 | |
-| `EXTRACT_TIMEOUT_S` | 120 | |
+| `REMOTE_MODE` | false | Only `true` or `false` (case-insensitive) is accepted; `1`, `yes` and `on` are rejected. `true` requires a non-empty `API_AUTH_TOKEN`, otherwise startup fails and names the variable. |
+| `OCR_PAGE_TIMEOUT_S` | 60 | Raised from 30 for CPU-only machines (D-CPU-TIMEOUTS). |
+| `CLASSIFY_TIMEOUT_S` | 60 | Known limitation: defined and validated, but not used. The classification stage gets the remaining job budget (`JOB_BUDGET_S`) as its timeout, so a classification call is not limited to 60 s. |
+| `EXTRACT_TIMEOUT_S` | 300 | Per LLM call. Raised from 120 for CPU-only machines (D-CPU-TIMEOUTS). |
 | `INDEX_TIMEOUT_S` | 120 | |
-| `JOB_BUDGET_S` | 600 | Per-job time budget. |
+| `JOB_BUDGET_S` | 1800 | Per-job time budget. Raised from 600 (D-CPU-TIMEOUTS). |
 | `STAGE_MAX_RETRIES` | 3 | |
-| `STUCK_JOB_S` | 120 | Watchdog threshold. |
+| `STUCK_JOB_S` | 720 | Watchdog threshold. Raised from 120 so it exceeds two `EXTRACT_TIMEOUT_S` calls (extraction plus repair), because no heartbeat is sent during an LLM call (D-CPU-TIMEOUTS). |
 | `VECTOR_TIMEOUT_S` | 5 | Time the search waits for the embed and vector query (semantic and hybrid) before it answers 503. The Qdrant client itself gets this timeout only in server mode, not in embedded local mode. See `docs/architecture.md` section 8. |
 | `HEALTH_PROBE_TIMEOUT_S` | 2 | |
 | `VECTOR_WARMUP` | false in code, `true` in `backend/.env.example` | At startup a daemon thread embeds one dummy sentence and touches the Qdrant collection. It never blocks startup and never raises. |
@@ -512,7 +512,7 @@ Set in `backend/.env` (template: `backend/.env.example`). An invalid or missing 
 | `OCR_ENGINE` | paddleocr | |
 | `OCR_LANG` | en | |
 | `OCR_ISOLATE_PROCESS` | true | Runs OCR in a subprocess so a timeout can stop it. |
-| `API_AUTH_TOKEN` | empty | Secret. Never logged or printed. |
+| `API_AUTH_TOKEN` | empty | Secret. Never logged or printed (error messages say "value hidden"). Empty means no authentication. When set (required with `REMOTE_MODE=true`), every endpoint except `GET /api/health` needs the bearer token. |
 | `OFFLINE_MODE` | true | |
 | `LOG_LEVEL` | INFO | |
 

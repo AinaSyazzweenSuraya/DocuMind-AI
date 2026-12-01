@@ -63,13 +63,13 @@ class Settings(BaseSettings):
     REMOTE_MODE: bool = False
 
     # --- jobs, timeouts, retries ---
-    OCR_PAGE_TIMEOUT_S: PositiveInt = 30
+    OCR_PAGE_TIMEOUT_S: PositiveInt = 60
     CLASSIFY_TIMEOUT_S: PositiveInt = 60
-    EXTRACT_TIMEOUT_S: PositiveInt = 120
+    EXTRACT_TIMEOUT_S: PositiveInt = 300
     INDEX_TIMEOUT_S: PositiveInt = 120
-    JOB_BUDGET_S: PositiveInt = 600
+    JOB_BUDGET_S: PositiveInt = 1800
     STAGE_MAX_RETRIES: PositiveInt = 3
-    STUCK_JOB_S: PositiveInt = 120
+    STUCK_JOB_S: PositiveInt = 720  # > 2 x EXTRACT_TIMEOUT_S: no heartbeat during an LLM call (extract + repair)
     VECTOR_TIMEOUT_S: PositiveInt = 5
     HEALTH_PROBE_TIMEOUT_S: PositiveFloat = 2.0
     VECTOR_WARMUP: bool = False  # embed one dummy sentence and touch the collection at startup (36.4)

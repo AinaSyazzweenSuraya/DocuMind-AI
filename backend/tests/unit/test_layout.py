@@ -15,6 +15,10 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # Named exception: not in the Req 19.4 allow-list, recorded as D-LAYOUT-SMOKE.
 SMOKE_EXCEPTION = "deployment/scripts/smoke.ps1"
+# Named exception: not in the Req 19.4 allow-list, recorded as D-LAYOUT-DOCKERIGNORE.
+DOCKERIGNORE_EXCEPTION = "backend/.dockerignore"
+# Named exception: not in the Req 19.4 allow-list, recorded as D-LAYOUT-PROJECT-GUIDE.
+PROJECT_GUIDE_EXCEPTION = "docs/PROJECT_GUIDE.md"
 
 # Exact files of the Blueprint layout (design section 13) and repository meta files.
 BLUEPRINT_FILES = {
@@ -50,6 +54,8 @@ ALLOWED_FILES = {
     "backend/alembic.ini",
     "frontend/.env.example",
     SMOKE_EXCEPTION,
+    DOCKERIGNORE_EXCEPTION,
+    PROJECT_GUIDE_EXCEPTION,
 }
 
 # Directory prefixes (Blueprint folders and Req 19.4 allowed folders).

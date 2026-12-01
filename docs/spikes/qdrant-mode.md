@@ -16,7 +16,7 @@ Embedded `QdrantClient(path=...)` local mode works (create, upsert, search, filt
 
 ## D-26b: Docker Desktop eligibility
 
-Status: **PENDING user confirmation at checkpoint 10.** Eligibility is not assumed.
+Status: **CLOSED 2026-11-30.** The user confirmed eligibility for free Docker Desktop use (personal/portfolio).
 
 Summary of the terms, from the [Docker pricing FAQ](https://www.docker.com/pricing/faq/) (checked during this spike; the Docker Subscription Service Agreement governs):
 

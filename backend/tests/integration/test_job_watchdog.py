@@ -104,7 +104,7 @@ def test_stuck_job_s_read_from_settings(monkeypatch):
     }
     for k, v in required.items():
         monkeypatch.setenv(k, v)
-    assert Settings.model_fields["STUCK_JOB_S"].default == 120
+    assert Settings.model_fields["STUCK_JOB_S"].default == 720
     monkeypatch.setenv("STUCK_JOB_S", "300")
     assert Settings(_env_file=None).STUCK_JOB_S == 300
 

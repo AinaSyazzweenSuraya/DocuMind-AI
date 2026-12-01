@@ -1,13 +1,13 @@
 # DocuMind AI: Architecture
 
-Source: `design.md` section 1, adjusted for the approved Phase 1 decisions in `docs/decisions.md` and the spike results in `docs/spikes/`.
+Status: final (Phase 8). Source: `design.md` section 1, adjusted for the approved decisions in `docs/decisions.md` and the spike results in `docs/spikes/`. Endpoints, the error envelope and the settings are in `docs/api.md`; tables are in `docs/database.md`. Deliberate departures are collected in section 12.
 
 ## 1. Phase 1 adjustments to the design
 
 | Area | Design text | Approved Phase 1 decision |
 |---|---|---|
 | Qdrant | Port 6333 or local mode | Embedded local mode via `QDRANT_LOCAL_PATH` (D-26). No Qdrant server and no HTTP link. |
-| Docker | Local machine / Docker, Compose | Deferred (D-DOCKER-DEFER). The core app runs natively. D-26b stays pending. |
+| Docker | Local machine / Docker, Compose | Deferred in Phase 1 (D-DOCKER-DEFER). The core app runs natively; an optional Compose stack was added in Phase 8 (section 11). D-26b was closed on 2026-11-30 (eligible for free use). |
 | Frontend HTTP client | `fetch` wrapper | Axios, used only inside `frontend/src/services/api.ts` (D-AXIOS). Blobs use `responseType: 'blob'`. |
 | Chunk size | `CHUNK_MAX_CHARS` 1000 | 500 (D-CHUNK-500), because all-MiniLM-L6-v2 truncates at 256 tokens. |
 | Model | Qwen-family ~4B, tag open | `qwen3:4b-instruct`, `num_ctx` 8192, thinking off (D-MODEL). |
@@ -200,7 +200,7 @@ So the extraction status `failed` on its own (no JSON after the repair re-prompt
 
 ### Time limits and truncation
 
-Each classification call uses `CLASSIFY_TIMEOUT_S` (60) and each extraction call `EXTRACT_TIMEOUT_S` (120), both inside `JOB_BUDGET_S`. Long text is truncated before the call. The cut is recorded in `error_details` (OI-24, `docs/decisions.md`).
+Each extraction call is limited to `min(remaining job budget, EXTRACT_TIMEOUT_S)` (300 s). Known limitation: `CLASSIFY_TIMEOUT_S` (60) is defined in `Settings` but classification does not read it. The classification stage receives the remaining job budget (`JOB_BUDGET_S`, 1800) as its timeout, so a classification call is not limited to 60 s. Only `JOB_BUDGET_S` and `STUCK_JOB_S` bound it. Long text is truncated before the call. The cut is recorded in `error_details` (OI-24, `docs/decisions.md`).
 
 ## 7. Phase 4: validation and review
 
@@ -573,9 +573,9 @@ There is one retry mechanism: `StageExecutor.run_stage_with_retry`, used by the 
 |---|---|
 | Attempts | 1 + `STAGE_MAX_RETRIES` (default 3). Backoff before each retry: 1 s, 2 s, 4 s. |
 | Permanent errors | `PermanentStageError` is not retried. |
-| Per-attempt timeout | `min(stage timeout, remaining job budget)`. Stage timeout is `INDEX_TIMEOUT_S` (120) for indexing and `JOB_BUDGET_S` for the others. The stage bodies apply their own limits inside it: `OCR_PAGE_TIMEOUT_S` (30) per page, `CLASSIFY_TIMEOUT_S` (60), `EXTRACT_TIMEOUT_S` (120). |
-| Job budget | `JOB_BUDGET_S` (600), stored as `deadline_at` at claim. When it is used up, the stage fails with "Job budget of N s exceeded". A backoff longer than the remaining budget also ends the run. |
-| Heartbeat and watchdog | Each attempt and each OCR page refreshes `heartbeat_at`. `JobWatchdog` (every 30 s) fails running jobs past `deadline_at` or without a heartbeat for `STUCK_JOB_S` (120). |
+| Per-attempt timeout | `min(stage timeout, remaining job budget)`. Stage timeout is `INDEX_TIMEOUT_S` (120) for indexing and `JOB_BUDGET_S` for the others. The stage bodies apply their own limits inside it: `OCR_PAGE_TIMEOUT_S` (60) per page and `EXTRACT_TIMEOUT_S` (300) per extraction call. Classification applies no limit of its own: `CLASSIFY_TIMEOUT_S` is defined but unused (known limitation), so a classification attempt gets the remaining job budget. |
+| Job budget | `JOB_BUDGET_S` (1800), stored as `deadline_at` at claim. When it is used up, the stage fails with "Job budget of N s exceeded". A backoff longer than the remaining budget also ends the run. |
+| Heartbeat and watchdog | Each attempt and each OCR page refreshes `heartbeat_at`. `JobWatchdog` (every 30 s) fails running jobs past `deadline_at` or without a heartbeat for `STUCK_JOB_S` (720). The heartbeat is refreshed at each attempt start and each OCR page, not during an LLM call, so `STUCK_JOB_S` must stay above two `EXTRACT_TIMEOUT_S` calls (extraction plus one repair re-prompt); see D-CPU-TIMEOUTS. |
 | Fencing | Writes of a job that is no longer `running` are discarded, so a late worker cannot overwrite a watchdog failure. |
 | Terminal failure | `fail_job` marks the job failed and moves the document PROCESSING to FAILED with `failed_stage` and `last_error`. A stage outcome with `ok=false` and an unexpected exception in `run_agent` take the same path. |
 
@@ -608,3 +608,40 @@ Rows 1a to 9 of the design's recovery table (section 23) are verified by `tests/
 ### Escalation badge (UI)
 
 `frontend/src/components/documents/EscalatedBadge.tsx` shows an informational badge for documents with `escalated=true`, with the `review_reason` as text. It is used in the Review Center queue and detail header and in the Documents list (`DocumentTable.tsx`), next to the status badge. It reads the API fields only and changes no behaviour.
+
+## 11. Phase 8: deployment, Compose and port bindings
+
+Two supported ways to run the stack. Details and commands are in `deployment/README.md`.
+
+| Fact | Native path (default) | Compose stack (`deployment/docker-compose.yml`) |
+|---|---|---|
+| Backend | Uvicorn on `127.0.0.1:8000`, one process | Image `documind-backend:local`, one Uvicorn worker. Binds `0.0.0.0` inside the container; published as `127.0.0.1:8000:8000`. |
+| Vector store | Embedded Qdrant, `QDRANT_LOCAL_PATH` (D-26). No Qdrant server. | Qdrant server `qdrant/qdrant:v1.20.2`, `QDRANT_URL=http://qdrant:6333` (server mode), published as `127.0.0.1:6333:6333`. `QDRANT_LOCAL_PATH` is set empty, because exactly one of the two may be set. |
+| Ollama | On the host, `http://127.0.0.1:11434` | Default: the host Ollama through `http://host.docker.internal:11434` (`extra_hosts: host.docker.internal:host-gateway`). With `--profile ollama` an `ollama/ollama:0.40.16` container is added (published as `127.0.0.1:11434:11434`); set `DOCUMIND_OLLAMA_URL=http://ollama:11434` before `up`. |
+| Data | `DATA_DIR` (default `./data`) | Named volumes: `documind_data` (SQLite and uploads), `qdrant_storage`, `model_cache` (embedding and OCR models), `ollama_models` (`ollama` profile only). |
+| Migrations | `python -m alembic upgrade head` | `docker compose run --rm backend alembic upgrade head`, run once and after upgrades. The app never migrates on startup. |
+| Models | Downloaded to the local caches | Not baked into the image. Downloaded once into `model_cache`; the container runs offline (`OFFLINE_MODE=true`, `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1`). |
+
+Every published port (8000, 6333, 11434) is bound to `127.0.0.1` only, so nothing is reachable from the network (Req 15.8). Ollama and Qdrant are never to be published or tunnelled; only the backend port can be, through the optional Cloudflare Tunnel with `REMOTE_MODE=true` and `API_AUTH_TOKEN`. There is no `depends_on`: a failing service leaves the others running. The Compose stack has a container health check on `GET /api/health`. The frontend is built separately (`VITE_API_BASE_URL`, read at build time) and is not part of the Compose stack.
+
+## 12. Deliberate departures
+
+The full record is `docs/decisions.md`. This list collects the departures from the Blueprint and from the original design text.
+
+| Departure | Decision rows (`docs/decisions.md`) |
+|---|---|
+| pypdfium2 replaces PyMuPDF for rendering, page count and encrypted or corrupt detection (avoids AGPL). | D-PDFIUM, D-PDFIUM-LICENSE, D-PDF-ERR |
+| Qdrant runs embedded (`QDRANT_LOCAL_PATH`) for the native app. Docker and Compose were deferred in Phase 1; the optional Compose stack uses a Qdrant server. | D-26, D-DOCKER-DEFER, D-26b, D-COMPOSE |
+| LangGraph is not adopted. `SimpleAgent` plus `agent_runner` meets the agent requirements without a new dependency. LangChain is not used either. | D-AGENT-LANGGRAPH, D-AGENT-WIRING, D-28 |
+| Axios in `frontend/src/services/api.ts` instead of a `fetch` wrapper. | D-AXIOS |
+| Lenient extraction storage; strict schemas only for review approval. | D-LENIENT |
+| Chunk size 500 characters instead of 1000. | D-CHUNK-500 |
+| `GET /api/chat/history` returns `ChatConversation[]`, not `ChatMessage[]` as design.md line 192 says. design.md amendment pending. | D-CHAT-HISTORY |
+| Extra endpoints (page image, `retry`, `ocr`, `GET /api/documents/{id}/jobs`), extra tables (`processing_jobs`, `audit_log`, `chat_*`) and extra `documents` columns. | D-14-endpoints, D-RETRY, D-ASYNC, D-06-chat, D-05 |
+| `deployment/scripts/smoke.ps1` and `backend/.dockerignore` are outside the Req 19.4 file allow-list. The layout test allows each as a named exception; `requirements.md` amendments are pending. | D-LAYOUT-SMOKE, D-LAYOUT-DOCKERIGNORE |
+| Timeout defaults raised for CPU-only machines: `EXTRACT_TIMEOUT_S` 300, `JOB_BUDGET_S` 1800, `OCR_PAGE_TIMEOUT_S` 60, and `STUCK_JOB_S` 720. | D-CPU-TIMEOUTS |
+| wrangler is documentation-only, not a dependency. | D-WRANGLER |
+| One persistent OCR worker process with a separate startup timeout (`STARTUP_TIMEOUT_S`, 180 s, not a setting). | D-OCR-WORKER |
+| The 5 s escalation budget is measured and logged, not hard-enforced. | D-ESCALATION-BUDGET |
+
+Known limitations (not departures): `CLASSIFY_TIMEOUT_S` is unused by classification (section 6); OI-24 (long OCR text is truncated before extraction); OI-53 (an older review beats a newer extraction as validation input); `OLLAMA_NUM_PARALLEL` is unmeasured (OI-PARALLEL).

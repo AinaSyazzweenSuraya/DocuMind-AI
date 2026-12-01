@@ -47,12 +47,15 @@ Version: pinned in task 3.1 (backend) or 3.2 (frontend). License ids come from g
 | uvicorn | 0.54.0 | BSD-3-Clause | https://github.com/encode/uvicorn/blob/master/LICENSE.md | none | Accepted in principle | Compatible |
 | pydantic | 2.14.4 | MIT | https://github.com/pydantic/pydantic/blob/main/LICENSE | none | Accepted in principle | Compatible |
 | pydantic-settings | 2.16.3 | MIT | https://github.com/pydantic/pydantic-settings/blob/main/LICENSE | none | Accepted in principle | Compatible |
+| python-multipart | 0.0.34 | Apache-2.0 (checked in installed package metadata, License-Expression) | https://github.com/Kludex/python-multipart/blob/master/LICENSE.txt | none | Accepted in principle | Compatible |
 | sqlalchemy | 2.1.9 | MIT | https://github.com/sqlalchemy/sqlalchemy/blob/main/LICENSE | none | Accepted in principle | Compatible |
 | alembic | 1.20.1 | MIT | https://github.com/sqlalchemy/alembic/blob/main/LICENSE | none | Accepted in principle | Compatible |
 | httpx | 0.29.0 | BSD-3-Clause | https://github.com/encode/httpx/blob/master/LICENSE.md | none | Accepted in principle | Compatible |
 | pytest | 9.2.0 | MIT | https://github.com/pytest-dev/pytest/blob/main/LICENSE | none | Accepted in principle (dev only) | Compatible |
 | hypothesis | 6.170.17 | MPL-2.0 | https://github.com/HypothesisWorks/hypothesis/blob/master/LICENSE.txt | none | Accepted in principle (dev only) | Likely compatible. File-level copyleft applies only to modified Hypothesis files. Used as an unmodified dev dependency, not redistributed. To verify. |
 | React | 19.3.1 | MIT | https://github.com/facebook/react/blob/main/LICENSE | none | Accepted in principle | Compatible |
+| react-dom | 19.3.1 | MIT (checked in 
+ode_modules/react-dom/package.json) | https://github.com/facebook/react/blob/main/LICENSE | none | Accepted in principle | Compatible |
 | Vite | 8.4.0 | MIT | https://github.com/vitejs/vite/blob/main/LICENSE | none | Accepted in principle | Compatible |
 | TypeScript | 7.0.2 | Apache-2.0 | https://github.com/microsoft/TypeScript/blob/main/LICENSE.txt | none | Accepted in principle | Compatible |
 | Tailwind CSS | 4.3.5 | MIT | https://github.com/tailwindlabs/tailwindcss/blob/main/LICENSE | none | Accepted in principle | Compatible |
@@ -67,8 +70,8 @@ Version: pinned in task 3.1 (backend) or 3.2 (frontend). License ids come from g
 
 | Component | Version | License / terms | URL | Free-tier limits | Status | MIT and public GitHub repo |
 |---|---|---|---|---|---|---|
-| Docker Desktop | 29.2.1 client installed, engine not running | Docker Subscription Service Agreement (not an open-source license) | https://www.docker.com/pricing/faq/ | Free only for personal use, education, non-commercial open source, and companies under 250 employees and under US $10M revenue (per the FAQ checked in the spike). Terms can change. | **Deferred. Not a core dependency.** User decision: Qdrant embedded local mode, Docker deferred. Eligibility (D-26b) is not assumed and was not confirmed. | Not applicable. Nothing in the repository requires it. Optional server-mode and Compose paths are the only users. `qdrant-mode.md`. |
-| Cloudflare services (Pages, optional Worker, Access, tunnel) | not used now | Cloudflare terms of service | https://www.cloudflare.com/ | Free tier. Exact limits to verify when first used. | **Optional. Not used now.** | Not applicable. Row will be filled in if a Cloudflare service is adopted (Req 17.4). |
+| Docker Desktop | Docker 29.2.1, Compose v5.0.2 (engine verified by the task 56.6 smoke run, 2026-12-01) | Docker Subscription Service Agreement (not an open-source license) | https://www.docker.com/pricing/faq/ | Free only for personal use, education, non-commercial open source, and companies under 250 employees and under US $10M revenue (per the FAQ checked in the spike). Terms can change. | **Accepted** (eligible for free use: personal/portfolio, confirmed by the user on 2026-11-30; D-26b closed). Not a core dependency: the native app uses embedded Qdrant. Docker is used only by the optional Compose stack. | Not applicable. Nothing in the repository requires it. Optional server-mode and Compose paths are the only users. `qdrant-mode.md`. |
+| Cloudflare services (Pages, optional Worker, Access, tunnel) | not used now | Cloudflare terms of service | https://www.cloudflare.com/ | Free plan, as documented 2026-11 (verify current limits before relying on them). Pages: 500 builds per month, 1 build at a time, 20,000 files per site, 25 MiB per file, 100 custom domains per project, 100 projects per account ([Pages limits](https://developers.cloudflare.com/pages/platform/limits/)). Quick Tunnel and named Tunnel limits, Worker request quotas and Cloudflare Access terms: not confirmed here, verify on Cloudflare's pages. Access may require a payment method (OI-44). | **Optional. Not used by default.** Documented only in `deployment/README.md` (Optional remote access). wrangler is documentation-only (D-WRANGLER). | Not applicable. Nothing in the repository requires it (Req 15.14). |
 
 ## Open verification items
 

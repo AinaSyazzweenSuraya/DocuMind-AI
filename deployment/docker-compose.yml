@@ -1,0 +1,87 @@
+# DocuMind AI Compose stack (design 17; Req 15.1, 15.2, 15.3, 15.8, 15.10, 18.8).
+#
+# PowerShell:
+#   cd deployment
+#   docker compose run --rm backend alembic upgrade head   # once; the app never migrates silently
+#   docker compose up                                      # Backend + Qdrant, host-native Ollama
+#   docker compose --profile ollama up                     # also run Ollama in a container
+#
+# Ollama: by default the backend reaches the host-native Ollama through host.docker.internal.
+# With the `ollama` profile, point the backend at the container instead by setting, before `up`:
+#   $env:DOCUMIND_OLLAMA_URL = "http://ollama:11434"
+# (in PowerShell; the variable is read by the OLLAMA_BASE_URL line below).
+# Pull the model once into the container: docker compose exec ollama ollama pull <OLLAMA_MODEL>
+#
+# Settings: copy backend/.env.example to backend/.env and edit (OLLAMA_MODEL is required there).
+# `environment:` below overrides the same names in backend/.env for container paths and Qdrant.
+# No secrets live in this file. API_AUTH_TOKEN, if needed, goes in backend/.env.
+#
+# Failure isolation: no depends_on and no abort-on-container-exit, so a failing service leaves
+# the others running; Compose prints the service name and its non-zero exit code.
+# Every published port is bound to 127.0.0.1 only (Req 15.8).
+#
+# Qdrant host port: defaults to 6333. If another local project already holds 127.0.0.1:6333, set
+#   $env:DOCUMIND_QDRANT_PORT = "6334"
+# before `up`. Only the host side changes; the backend still reaches http://qdrant:6333 inside
+# the Compose network, and the binding stays on 127.0.0.1.
+
+name: documind
+
+services:
+  backend:
+    build:
+      context: ../backend
+      dockerfile: ../deployment/Dockerfile.backend
+    image: documind-backend:local
+    # required: false (Compose v2.24+) lets `docker compose config` work before .env exists.
+    env_file:
+      - path: ../backend/.env
+        required: false
+    environment:
+      DATABASE_URL: sqlite:////app/data/documind.db
+      DATA_DIR: /app/data
+      # Server mode: exactly one of QDRANT_URL / QDRANT_LOCAL_PATH may be set.
+      QDRANT_URL: http://qdrant:6333
+      QDRANT_LOCAL_PATH: ""
+      OLLAMA_BASE_URL: ${DOCUMIND_OLLAMA_URL:-http://host.docker.internal:11434}
+      EMBEDDING_MODEL: sentence-transformers/all-MiniLM-L6-v2
+      CORS_ALLOWED_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      OFFLINE_MODE: "true"
+      HF_HUB_OFFLINE: "1"
+      TRANSFORMERS_OFFLINE: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      QDRANT__TELEMETRY_DISABLED: "true"
+      PADDLE_PDX_DISABLE_MODEL_SOURCE_CHECK: "True"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - documind_data:/app/data
+      - model_cache:/home/documind/.cache
+
+  qdrant:
+    # Tag pinned in docs/spikes/qdrant-mode.md. Never use latest.
+    image: qdrant/qdrant:v1.20.2
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+    ports:
+      - "127.0.0.1:${DOCUMIND_QDRANT_PORT:-6333}:6333"
+    volumes:
+      - qdrant_storage:/qdrant/storage
+
+  ollama:
+    # Optional: only with `--profile ollama`. Tag is the host Ollama version recorded in
+    # docs/spikes/qdrant-mode.md (0.40.16); no dedicated pin exists in the spikes.
+    image: ollama/ollama:0.40.16
+    profiles: ["ollama"]
+    ports:
+      - "127.0.0.1:11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+
+volumes:
+  documind_data:
+  qdrant_storage:
+  model_cache:
+  ollama_models:
